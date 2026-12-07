@@ -395,7 +395,7 @@ function createWallpaperWindow(display, rect) {
   if (isDev) {
     // Guarded: a broken stdout pipe (e.g. piped log filter closing) would
     // otherwise throw EPIPE from console.log and crash the main process.
-    win.webContents.on('console-message', (_e, level, message) => {
+    win.webContents.on('console-message', ({ message }) => {
       try { console.log(`[wp-renderer] ${message}`); } catch {}
     });
     win.webContents.on('did-fail-load', (_e, code, desc, url) => {
