@@ -71,3 +71,12 @@ test('findIdenticalItem matches type + preset + options, ignoring name, key orde
   assert.equal(sc.findIdenticalItem(lib, { type: 'web', shaderPreset: 'fireworks', options: { rate: 7, x: 'a' } }), undefined);
   assert.equal(sc.findIdenticalItem(lib, { type: 'youtube', videoId: 'abcDEF12345' }).id, '2');
 });
+
+test('sanitizeScene ignores non-string category, name and credit fields', () => {
+  const s = sc.sanitizeScene({ name: {}, category: ['cozy'], item: aurora, credit: { name: 'A', url: ['https://a.com'], license: 'x' } });
+  assert.equal(s.category, undefined);
+  assert.equal(s.name, 'Aurora');
+  assert.equal(s.credit, undefined);
+  const c = sc.sanitizeScene({ name: 'x', item: aurora, credit: { name: {}, url: 'https://a.com', license: 5 } }).credit;
+  assert.deepEqual(c, { name: '', url: 'https://a.com', license: '' });
+});

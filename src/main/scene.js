@@ -102,12 +102,13 @@ function sanitizeScene(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const item = sanitizeItem(raw.item);
   if (!item) return null;
-  const s = { name: String(raw.name || item.name || 'Untitled scene').slice(0, 60) };
-  if (Object.hasOwn(SCENE_CATEGORIES, raw.category)) s.category = raw.category;
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const s = { name: (str(raw.name) || item.name || 'Untitled scene').slice(0, 60) };
+  if (typeof raw.category === 'string' && Object.hasOwn(SCENE_CATEGORIES, raw.category)) s.category = raw.category;
   if (SEASONS.includes(raw.season)) s.season = raw.season;
   const c = raw.credit;
-  if (c && typeof c === 'object' && /^https:\/\//i.test(c.url || '')) {
-    s.credit = { name: String(c.name || '').slice(0, 60), url: String(c.url), license: String(c.license || '').slice(0, 20) };
+  if (c && typeof c === 'object' && /^https:\/\//i.test(str(c.url))) {
+    s.credit = { name: str(c.name).slice(0, 60), url: c.url, license: str(c.license).slice(0, 20) };
   }
   s.item = item;
   if (raw.look && typeof raw.look === 'object') s.look = normalizeEffects(raw.look);
