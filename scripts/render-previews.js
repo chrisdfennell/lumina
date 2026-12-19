@@ -86,6 +86,7 @@ function run() {
   }
 
   // yt-dlp runs ffmpeg as a child, so stop the whole tree before deleting the clip.
+  // shortcut: a Ctrl+C mid-fetch can leave the clip in the temp profile if yt-dlp still holds it; dev-only, fine unless this runs unattended.
   function endClip(job) {
     if (job.proc && job.proc.exitCode === null) {
       try { spawnSync('taskkill', ['/pid', String(job.proc.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true }); } catch {}

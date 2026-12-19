@@ -30,12 +30,17 @@ entries.forEach((raw, i) => {
   if (!e.category) problems.push(`${label}: missing or unknown category`);
   if (e.item.type === 'youtube' && !(e.credit && e.credit.license === 'CC BY')) {
     problems.push(`${label}: youtube item needs credit { name, url (https), license: 'CC BY' }`);
+  } else if (e.item.type === 'youtube' && !e.credit.url.includes(e.item.videoId)) {
+    problems.push(`${label}: credit url must link the video (${e.item.videoId})`);
   }
   // No still for these: a visualizer is blank without live audio, an online source would re-host a photo.
   if (!raw.preview && (e.item.type === 'viz' || e.item.type === 'online')) return;
   if (!raw.preview) { problems.push(`${label}: missing preview`); return; }
   if (!String(raw.preview).startsWith(PREVIEW_BASE)) { problems.push(`${label}: preview must start with ${PREVIEW_BASE}`); return; }
-  const local = path.join(dir, 'previews', decodeURIComponent(raw.preview.slice(PREVIEW_BASE.length)));
+  let local;
+  try { local = path.join(dir, 'previews', decodeURIComponent(raw.preview.slice(PREVIEW_BASE.length))); } catch {
+    problems.push(`${label}: preview URL is not valid`); return;
+  }
   if (!fs.existsSync(local)) problems.push(`${label}: preview file missing: ${path.relative(dir, local)}`);
   else if (fs.statSync(local).size > MAX_PREVIEW_BYTES) problems.push(`${label}: preview over 60 KB`);
 });
