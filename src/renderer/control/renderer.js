@@ -808,6 +808,7 @@ async function addWeb() {
 
 // Per-preset configurable options. Shaders share a Speed option; canvas
 // animations have their own (e.g. the bouncing logo's text).
+const SHADER_SPEED = [{ key: 'speed', label: 'Speed', type: 'range', min: 25, max: 300, step: 5, def: 100, unit: '%' }];
 const BUILTIN_OPTS = {
   dvd: [
     { key: 'text', label: 'Logo text', type: 'text', def: 'LUMINA' },
@@ -845,8 +846,9 @@ const BUILTIN_OPTS = {
     { key: 'density', label: 'Density', type: 'range', min: 1, max: 10, step: 1, def: 5 },
     { key: 'hue', label: 'Color', type: 'hue', def: 150 },
   ],
+  lavalamp: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 20 }],
+  ink: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 330 }],
 };
-const SHADER_SPEED = [{ key: 'speed', label: 'Speed', type: 'range', min: 25, max: 300, step: 5, def: 100, unit: '%' }];
 const builtinOpts = (kind, preset) => BUILTIN_OPTS[preset] || (kind === 'shader' ? SHADER_SPEED : []);
 
 // preset -> display title, harvested from the gallery cards at load.

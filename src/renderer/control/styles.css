@@ -157,6 +157,9 @@ html, body {
 .shader-card[data-shader="sunset"] { background-image: linear-gradient(0deg,#2a1a40,#6a1b9a 38%,#ff7043 74%,#ffca28); }
 .shader-card[data-shader="clouds"] { background-image: linear-gradient(0deg,#4a90d9,#87ceeb 50%,#f2f8ff); }
 .shader-card[data-shader="mesh"] { background-image: linear-gradient(135deg,#f093fb,#f5576c 40%,#4facfe 80%,#43e97b); }
+.shader-card[data-shader="ocean"] { background-image: radial-gradient(22% 30% at 72% 58%,#ffe9a8,rgba(255,170,90,.55) 40%,transparent 75%),linear-gradient(180deg,#2a1d4a,#a0447a 40%,#ff9a4a 58%,#1a1630 60%,#0b0d1c); }
+.shader-card[data-shader="lavalamp"] { background-image: radial-gradient(9% 14% at 50% 34%,#ff8a3a,#e8451a 70%,transparent 74%),radial-gradient(12% 16% at 46% 68%,#ffb050,#f05a1e 70%,transparent 74%),radial-gradient(22% 60% at 50% 52%,#5a2a14,#2a140c 80%,transparent 82%),radial-gradient(circle at 50% 50%,#3a1a0c,#0c0605 75%); }
+.shader-card[data-shader="ink"] { background-image: radial-gradient(26% 34% at 34% 42%,#6e0f45,rgba(220,90,150,.55) 55%,transparent 80%),radial-gradient(30% 36% at 70% 56%,rgba(190,60,130,.75),rgba(245,170,205,.4) 60%,transparent 82%),linear-gradient(180deg,#eceef0,#9aabbd); }
 .shader-card[data-canvas="constellation"] { background-image: radial-gradient(circle at 60% 40%,#26385f,#070b16 70%); }
 .shader-card[data-canvas="flowfield"] { background-image: linear-gradient(120deg,#ff5e62,#ffd86f 33%,#23d5ab 66%,#4d7cff); }
 .shader-card[data-canvas="bokeh"] { background-image: radial-gradient(circle at 30% 70%,#3949ab,#1a0e2c 72%); }

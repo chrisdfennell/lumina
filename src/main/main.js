@@ -1830,6 +1830,7 @@ function registerIpc() {
       aurora: 'Aurora', plasma: 'Plasma', starfield: 'Starfield', warp: 'Warp',
       nebula: 'Nebula', fire: 'Fire', tunnel: 'Tunnel', caustics: 'Caustics',
       synthwave: 'Synthwave', vortex: 'Vortex', sunset: 'Sunset', clouds: 'Clouds', mesh: 'Gradient',
+      ocean: 'Ocean Dusk', lavalamp: 'Lava Lamp', ink: 'Ink',
     },
     canvas: {
       constellation: 'Constellation', flowfield: 'Flow Field', bokeh: 'Bokeh',

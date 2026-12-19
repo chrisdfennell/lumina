@@ -6,7 +6,7 @@ const main = read('src/main/main.js');
 const control = read('src/renderer/control/index.html');
 
 const CANVAS = ['fireplace', 'stringlights', 'hexgrid', 'circuit'];
-const SHADERS = [];
+const SHADERS = ['ocean', 'lavalamp', 'ink'];
 
 test('each new canvas animation is registered everywhere', () => {
   const page = read('src/renderer/canvas/index.html');
