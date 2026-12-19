@@ -28,7 +28,11 @@
       <div class="panel-head">
         <h2>Scenes</h2>
         <span class="hint">Finished looks, ready to apply</span>
-        <button class="btn scene-undo" id="scene-undo" hidden>Undo last scene</button>
+        <div class="scene-actions">
+          <button class="btn" id="scene-undo" hidden>Undo last scene</button>
+          <button class="btn" id="scene-save">Save this monitor’s look…</button>
+          <button class="btn" id="scene-import" title="Import .lumina scenes and presets">Import…</button>
+        </div>
       </div>
       <div id="scenes"></div>
     </section>

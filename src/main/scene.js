@@ -119,6 +119,32 @@ function sanitizeScene(raw) {
 
 const sceneFile = (scene) => ({ lumina: 'scene', version: 1, ...scene });
 
+// A user scene from what a monitor shows now; local files are referenced by id (not exportable).
+function sceneFromMonitor({ item, effects, widgets, name } = {}) {
+  if (!item) return null;
+  const s = { name: String(name || '').trim().slice(0, 60) || 'Untitled scene' };
+  const portable = exportableItem(item);
+  if (portable) s.item = portable; else s.itemId = item.id;
+  s.look = normalizeEffects(effects);
+  const flags = sanitizeWidgetFlags(normalizeWidgets(widgets));
+  if (flags) s.widgets = flags;
+  return s;
+}
+
+// Any .lumina file (old preset, preset list or scene), untrusted: invalid parts are dropped.
+function parseLuminaFile(json) {
+  const out = { items: [], scenes: [] };
+  if (!json || typeof json !== 'object') return out;
+  if (json.lumina === 'scene') {
+    const s = sanitizeScene(json);
+    if (s) out.scenes.push(s);
+    return out;
+  }
+  const raw = Array.isArray(json.items) ? json.items : [json.item];
+  out.items = raw.map(sanitizeItem).filter(Boolean);
+  return out;
+}
+
 const mergeWidgetFlags = (current, flags) =>
   normalizeWidgets(flags ? { ...current, ...flags } : current);
 
@@ -184,6 +210,9 @@ const copyCollections = (state) =>
 function planApply(state, scene, displayIds, newId) {
   const library = [...(state.library || [])];
   let itemId = scene.itemId;
+  if (!scene.item && !library.some((i) => i.id === itemId)) {
+    return { ok: false, error: 'The wallpaper this scene uses is no longer in your library.' };
+  }
   if (scene.item) {
     const same = findIdenticalItem(library, scene.item);
     if (same) itemId = same.id;
@@ -212,5 +241,5 @@ function restoreUndo(state, undo) {
   return out;
 }
 
-module.exports = { planApply, restoreUndo, OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
+module.exports = { planApply, sceneFromMonitor, parseLuminaFile, restoreUndo, OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
   SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason, parseGalleryEntry };

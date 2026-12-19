@@ -13,7 +13,7 @@ const store = require('./store');
 const { parseYouTubeId, classifyFile, MEDIA_FILTERS } = require('./media');
 const youtube = require('./youtube');
 const { normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem, planApply, restoreUndo, parseGalleryEntry,
-  inSeason, findIdenticalItem, SCENE_CATEGORIES, SEASON_LABELS } = require('./scene');
+  inSeason, findIdenticalItem, SCENE_CATEGORIES, SEASON_LABELS, sceneFromMonitor, parseLuminaFile, sceneFile } = require('./scene');
 const { BUILTIN_SCENES } = require('./scenes');
 const { initAutoUpdate, checkForUpdatesNow } = require('./updater');
 
@@ -2060,26 +2060,28 @@ function registerIpc() {
       filters: [{ name: 'Lumina preset', extensions: ['lumina', 'json'] }],
     });
     if (canceled || !filePaths || !filePaths.length) return { ok: false };
-    const incoming = [];
+    let items = [], scenes = [];
     for (const fp of filePaths) {
       try {
-        const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
-        const items = Array.isArray(parsed.items) ? parsed.items : (parsed.item ? [parsed.item] : []);
-        for (const raw of items) {
-          const data = sanitizeItem(raw);
-          if (data) incoming.push(data);
-        }
+        const parsed = parseLuminaFile(JSON.parse(fs.readFileSync(fp, 'utf8')));
+        items.push(...parsed.items);
+        scenes.push(...parsed.scenes);
       } catch { /* skip unreadable / invalid files */ }
     }
-    const withCode = incoming.filter((d) => d.shaderCode);
-    if (withCode.length && !(await confirmShaderImport(withCode.length))) {
-      for (const d of withCode) incoming.splice(incoming.indexOf(d), 1);
+    const withCode = items.filter((d) => d.shaderCode).length + scenes.filter((s) => s.item.shaderCode).length;
+    if (withCode && !(await confirmShaderImport(withCode))) {
+      items = items.filter((d) => !d.shaderCode);
+      scenes = scenes.filter((s) => !s.item.shaderCode);
     }
     const state = store.getState();
-    let added = 0;
-    for (const data of incoming) { state.library.push({ id: crypto.randomUUID(), ...data }); added++; }
-    if (added) { store.setLibrary(state.library); broadcastState(); }
-    return { ok: added > 0, added, error: added ? undefined : 'No valid presets found in the selected file(s).', state: buildState() };
+    for (const data of items) state.library.push({ id: crypto.randomUUID(), ...data });
+    if (items.length) store.setLibrary(state.library);
+    // Imported scenes land in "Yours"; they are never applied here.
+    if (scenes.length) store.setScenes([...(state.scenes || []), ...scenes.map((sc) => ({ id: crypto.randomUUID(), ...sc }))]);
+    const added = items.length, scenesAdded = scenes.length;
+    if (added || scenesAdded) broadcastState();
+    return { ok: added + scenesAdded > 0, added, scenesAdded,
+      error: added + scenesAdded ? undefined : 'No valid presets or scenes found in the selected file(s).', state: buildState() };
   });
 
   // ---- Community gallery (an index.json of shared presets on GitHub) ----
@@ -2149,6 +2151,60 @@ function registerIpc() {
     reconcile();
     broadcastState();
     return { ok: true, state: buildState() };
+  });
+
+  // ---- Your own scenes: save a monitor's look, rename, delete, export ----
+  const userScene = (id) => (store.getState().scenes || []).find((s) => s.id === id);
+  const notFound = () => ({ ok: false, error: 'Scene not found.', state: buildState() });
+
+  ipcMain.handle('scene:save', (_e, { displayId, name } = {}) => {
+    if (!describeDisplays().some((d) => d.id === displayId)) {
+      return { ok: false, error: 'That monitor isn’t connected.', state: buildState() };
+    }
+    const st = store.getState();
+    const itemId = currentItemIdFor(displayId);
+    const scene = sceneFromMonitor({ item: st.library.find((i) => i.id === itemId), effects: st.effects[displayId], widgets: st.widgets[displayId], name });
+    if (!scene) return { ok: false, error: 'This monitor has no wallpaper to save.', state: buildState() };
+    store.setScenes([...(st.scenes || []), { id: crypto.randomUUID(), ...scene }]);
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
+  ipcMain.handle('scene:rename', (_e, { id, name } = {}) => {
+    const scene = userScene(id);
+    if (!scene) return notFound();
+    const clean = String(name || '').trim().slice(0, 60);
+    if (!clean) return { ok: false, error: 'A scene needs a name.', state: buildState() };
+    scene.name = clean;
+    store.setScenes(store.getState().scenes);
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
+  ipcMain.handle('scene:delete', (_e, id) => {
+    if (!userScene(id)) return notFound();
+    store.setScenes(store.getState().scenes.filter((s) => s.id !== id));
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
+  ipcMain.handle('scene:export', async (_e, id) => {
+    const scene = userScene(id);
+    if (!scene) return { ok: false, error: 'Scene not found.' };
+    if (!scene.item) return { ok: false, error: 'Scenes that use a file on this PC can’t be exported. Shaders, animations, online sources and links can.' };
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: 'Export scene',
+      defaultPath: `${String(scene.name).replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_')}.lumina`, // keep the name, minus characters Windows forbids
+      filters: [{ name: 'Lumina scene', extensions: ['lumina', 'json'] }],
+    });
+    if (canceled || !filePath) return { ok: false };
+    const { id: _id, ...data } = scene;
+    try {
+      fs.writeFileSync(filePath, JSON.stringify(sceneFile(data), null, 2), 'utf8');
+      return { ok: true, path: filePath };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
   });
 
   ipcMain.handle('scene:undo', () => {

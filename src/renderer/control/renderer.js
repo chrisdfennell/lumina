@@ -135,8 +135,141 @@ function sceneCard(view, rowCategory) {
   apply.setAttribute('aria-label', `Apply ${view.name}`);
   apply.onclick = (e) => openSceneApplyMenu(e.currentTarget, { id: view.id });
   row.appendChild(apply);
+  if (view.kind === 'user') {
+    card.dataset.id = view.id;
+    const more = el('button', 'btn scene-more', 'More');
+    more.setAttribute('aria-label', `More for ${view.name}`);
+    more.onclick = (e) => openSceneMoreMenu(e.currentTarget, card, view);
+    row.appendChild(more);
+  }
   card.appendChild(row);
   return card;
+}
+
+// ---------- your own scenes ----------
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function importToast(res) {
+  const parts = [];
+  if (res.added) parts.push(plural(res.added, 'preset'));
+  if (res.scenesAdded) parts.push(plural(res.scenesAdded, 'scene'));
+  toast(`Imported ${parts.join(' and ')}`);
+}
+async function importScenesAndPresets() {
+  const res = await api.importItem();
+  if (res && res.ok) { state = res.state; render(); importToast(res); }
+  else if (res && res.error) toast(res.error, 4000);
+}
+
+// After a rebuild the card's old buttons are gone; focus the new ones.
+const focusSceneMore = (id) =>
+  [...document.querySelectorAll('#scenes .scene-card')].find((c) => c.dataset.id === id)
+    ?.querySelector('.scene-more')?.focus({ preventScroll: true });
+
+// Popover focus goes back to the button that opened it when Escape or a pick leaves it on nothing.
+function returnFocusTo(anchor) {
+  popoverOnClose = () => { if (document.activeElement === document.body) anchor.focus({ preventScroll: true }); };
+}
+
+// Save: pick the monitor (when there is more than one), then name the scene.
+function openSceneSave(anchor) {
+  const ds = state.displays;
+  if (ds.length === 1) return openSceneSaveName(anchor, ds[0]);
+  showPopover(anchor, 'Save the look of', ds.map((d) => ({
+    label: `${d.label} · ${d.resolution}`, onClick: () => openSceneSaveName(anchor, d),
+  })));
+  $('#apply-menu button')?.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+function openSceneSaveName(anchor, d) {
+  showPopover(anchor, `New scene · ${d.label}`, []);
+  const form = el('form', 'po-form');
+  const input = el('input', 'po-input');
+  input.placeholder = 'Name this scene'; input.maxLength = 60; input.spellcheck = false;
+  input.setAttribute('aria-label', 'Scene name');
+  form.append(input, el('button', 'btn', 'Save scene'));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    closePopover();
+    let res;
+    try { res = await api.saveScene(d.id, input.value); } catch { toast('Couldn’t save the scene.', 4000); return; }
+    if (res && res.state) { state = res.state; render(); }
+    if (res && res.ok) toast('Scene saved');
+    else if (res && res.error) toast(res.error, 4000);
+  };
+  $('#apply-menu').appendChild(form);
+  positionPopover(anchor);
+  input.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+
+function openSceneMoreMenu(anchor, card, view) {
+  showPopover(anchor, view.name, [
+    { label: 'Rename', onClick: () => renameSceneInline(card, view) },
+    { label: 'Export…', onClick: () => exportUserScene(view) },
+    { label: 'Delete', onClick: () => confirmSceneDelete(anchor, view) },
+  ]);
+  $('#apply-menu button')?.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+
+function renameSceneInline(card, view) {
+  const name = card.querySelector('.info .name');
+  const input = el('input', 'scene-rename');
+  input.value = view.name; input.maxLength = 60; input.spellcheck = false;
+  input.setAttribute('aria-label', `Rename ${view.name}`);
+  name.replaceWith(input);
+  input.focus({ preventScroll: true }); input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const next = input.value.trim();
+    if (!save || !next || next === view.name) {
+      input.replaceWith(name);
+      card.querySelector('.scene-more').focus({ preventScroll: true });
+      return;
+    }
+    let res;
+    try { res = await api.renameScene(view.id, next); } catch { res = { ok: false, error: 'Couldn’t rename the scene.' }; }
+    if (res && res.state) { state = res.state; render(); }
+    if (input.isConnected) input.replaceWith(name); // render() left the shelf as it was
+    focusSceneMore(view.id);
+    if (res && !res.ok && res.error) toast(res.error, 4000);
+  };
+  input.onkeydown = (e) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault(); // the key must not reach the More button that gets focus next
+    finish(e.key === 'Enter');
+  };
+  input.onblur = () => finish(true);
+}
+
+async function exportUserScene(view) {
+  let res;
+  try { res = await api.exportScene(view.id); } catch { toast('Couldn’t export the scene.', 4000); return; }
+  if (res && res.ok) toast('Scene exported');
+  else if (res && res.error) toast(res.error, 6000);
+}
+
+function confirmSceneDelete(anchor, view) {
+  showPopover(anchor, `Delete “${view.name}”?`, [
+    { label: 'Delete', onClick: () => deleteUserScene(view) },
+    { label: 'Cancel', onClick: () => {} },
+  ]);
+  const p = $('#apply-menu');
+  p.firstChild.className = 'po-msg'; // a question in sentence case, not a section label
+  const [del, cancel] = p.querySelectorAll('button');
+  del.classList.add('po-danger');
+  cancel.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+
+async function deleteUserScene(view) {
+  let res;
+  try { res = await api.deleteScene(view.id); } catch { toast('Couldn’t delete the scene.', 4000); return; }
+  if (res && res.state) { state = res.state; render(); }
+  if (res && res.ok) toast(`Deleted “${view.name}”`);
+  else if (res && res.error) toast(res.error, 4000);
 }
 
 let scenesKey = '';
@@ -214,8 +347,7 @@ function openSceneApplyMenu(anchor, target) {
   }
   showPopover(anchor, 'Apply to monitor', opts);
   $('#apply-menu button')?.focus({ preventScroll: true });
-  // Escape or a pick leaves focus on nothing; give it back to the Apply button.
-  popoverOnClose = () => { if (document.activeElement === document.body) anchor.focus({ preventScroll: true }); };
+  returnFocusTo(anchor);
 }
 
 function renderMonitors() {
@@ -1303,6 +1435,8 @@ $('#search-modal').addEventListener('click', (e) => { if (e.target.id === 'searc
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#search-modal').hidden) closeSearch(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#apply-menu').hidden) closePopover(); });
 $('#scene-undo').onclick = undoLastScene;
+$('#scene-save').onclick = (e) => openSceneSave(e.currentTarget);
+$('#scene-import').onclick = importScenesAndPresets;
 $('#search-grid').addEventListener('scroll', () => {
   const g = $('#search-grid');
   if (g.scrollTop + g.clientHeight >= g.scrollHeight - 320) loadSearchPage();
@@ -1335,11 +1469,7 @@ $('#btn-folder').onclick = async () => {
 $('#btn-albumart').onclick = async () => { state = await api.addAlbumArt(); render(); toast('Now Playing wallpaper added'); };
 
 $('#library-search').addEventListener('input', (e) => { librarySearch = e.target.value; renderLibrary(); });
-$('#library-import').onclick = async () => {
-  const res = await api.importItem();
-  if (res && res.ok) { state = res.state; render(); toast(`Imported ${res.added} preset${res.added === 1 ? '' : 's'}`); }
-  else if (res && res.error) toast(res.error, 4000);
-};
+$('#library-import').onclick = importScenesAndPresets;
 
 // ---------- Community gallery ----------
 function closeGallery() { $('#gallery-modal').hidden = true; $('#gallery-grid').innerHTML = ''; }

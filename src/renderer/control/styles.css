@@ -79,8 +79,9 @@ html, body {
 .card .row .icon-btn { flex: 0 0 auto; width: 32px; padding: 0; font-size: 14px; }
 
 /* ---------- Scenes ---------- */
-/* Small, with negative margins, so showing it doesn't push the shelf down. */
-.scenes .scene-undo { margin: -8px 0 -8px auto; height: 30px; padding: 0 12px; font-size: 12px; }
+/* Small, with negative margins, so showing Undo doesn't push the shelf down. */
+.scenes .scene-actions { display: flex; gap: 8px; margin: -8px 0 -8px auto; }
+.scenes .scene-actions .btn { height: 30px; padding: 0 12px; font-size: 12px; }
 #scenes { display: flex; flex-direction: column; gap: 16px; }
 .scene-row-label { margin: 0 0 9px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
 .scene-strip {
@@ -107,7 +108,28 @@ html, body {
   font-size: 17px; font-weight: 600; line-height: 1.2; color: hsl(var(--hue) 45% 86%);
   overflow-wrap: anywhere;
 }
-.scene-card .btn:focus-visible, .scene-toggle:focus-visible, .toast-action:focus-visible, .popover button:focus-visible {
+.card .row .scene-more { flex: 0 0 auto; padding: 0 12px; }
+.scene-card .info .scene-rename {
+  display: block; width: calc(100% + 14px); height: 24px; margin: -4px -7px; padding: 0 6px; border-radius: 6px;
+  border: 1px solid var(--accent); background: var(--bg); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; outline: none;
+}
+/* Save-scene name step and delete confirmation inside the shared popover. */
+.popover .po-form { display: flex; flex-direction: column; gap: 8px; padding: 4px; width: 240px; }
+.popover .po-input {
+  height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--bg); color: var(--text); font-size: 13px; outline: none;
+}
+.popover .po-input:focus { border-color: var(--accent); }
+/* A real button, not a menu row: undo the generic .popover button look. */
+.popover .po-form .btn {
+  justify-content: center; height: 32px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid var(--border-strong); background: var(--bg-elev); font-size: 12.5px; font-weight: 500;
+}
+.popover .po-form .btn:hover { border-color: var(--accent); }
+.popover .po-msg { padding: 8px 10px 6px; max-width: 240px; font-size: 13px; overflow-wrap: anywhere; }
+.popover button.po-danger { color: var(--danger); }
+.scene-actions .btn:focus-visible, .scene-card .btn:focus-visible, .scene-toggle:focus-visible, .toast-action:focus-visible, .popover button:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 
