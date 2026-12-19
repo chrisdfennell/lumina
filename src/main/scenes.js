@@ -47,8 +47,8 @@ const ROWS = [
   ['summer-caustics', 'Summer caustics', 'nature', 'summer', S('caustics', 'Caustics', {}), { grade: 'vibrant' }],
   ['autumn-drift', 'Autumn drift', 'nature', 'fall', S('sunset', 'Sunset', {}),
     { overlay: 'leaves', overlayIntensity: 45, grade: 'warm' }],
-  ['halloween-embers', 'Halloween embers', 'cozy', 'halloween', S('fire', 'Fire', {}),
-    { overlay: 'embers', overlayIntensity: 50, grade: 'warm', brightness: 75, saturation: 125, vignette: 45 }],
+  ['halloween-embers', 'Halloween embers', 'cozy', 'halloween', S('ink', 'Ink', { hue: 28 }),
+    { overlay: 'embers', overlayIntensity: 50, grade: 'vibrant', vignette: 45 }],
 ];
 
 const BUILTIN_SCENES = ROWS.map(([id, name, category, season, item, look, widgets]) => {
