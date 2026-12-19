@@ -1474,7 +1474,8 @@ $('#library-import').onclick = importScenesAndPresets;
 // ---------- Community gallery ----------
 let gallery = null; // the last gallery:fetch result: { entries, categories }
 let galleryFilter = 'all';
-function closeGallery() { $('#gallery-modal').hidden = true; $('#gallery-grid').innerHTML = ''; gallery = null; }
+let galleryRequest = 0; // a fetch that resolves after close or reopen is dropped
+function closeGallery() { $('#gallery-modal').hidden = true; $('#gallery-grid').innerHTML = ''; gallery = null; galleryRequest++; }
 
 const GALLERY_FILTERS = { all: () => true, season: (e) => e.inSeason, video: (e) => e.item.type === 'youtube' };
 const galleryMatch = (id) => GALLERY_FILTERS[id] || ((e) => e.category === id);
@@ -1487,7 +1488,9 @@ async function openGallery() {
   galleryFilter = 'all';
   gallery = null;
   $('#gallery-status').textContent = 'Loading gallery…';
+  const req = ++galleryRequest;
   const res = await api.fetchGallery();
+  if (req !== galleryRequest) return;
   if (!res || !res.ok) { $('#gallery-status').textContent = (res && res.error) || 'Gallery unavailable.'; return; }
   if (!res.entries.length) { $('#gallery-status').textContent = 'The gallery is empty so far — share a preset via pull request!'; return; }
   gallery = res;

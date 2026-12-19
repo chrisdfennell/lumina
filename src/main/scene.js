@@ -168,6 +168,9 @@ const findIdenticalItem = (library, item) => {
   return (library || []).find((l) => itemKey(l) === k);
 };
 
+// Downloaded files can be shared by library items; one is deleted only when nothing uses it.
+const localPathInUse = (library, p) => (library || []).some((i) => i.localPath === p);
+
 // [id, fromMonth, fromDay, toMonth, toDay] in SEASONS order (narrowest first); from > to wraps the year.
 const SEASON_WINDOWS = [
   ['newyear', 12, 31, 1, 1], ['valentines', 2, 1, 2, 14], ['halloween', 10, 1, 10, 31], ['holiday', 12, 1, 1, 6],
@@ -251,4 +254,4 @@ function restoreUndo(state, undo) {
 }
 
 module.exports = { planApply, sceneFromMonitor, parseLuminaFile, restoreUndo, OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
-  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason, parseGalleryEntry, galleryEntries };
+  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, localPathInUse, seasonsOn, inSeason, parseGalleryEntry, galleryEntries };

@@ -13,7 +13,7 @@ const store = require('./store');
 const { parseYouTubeId, classifyFile, MEDIA_FILTERS } = require('./media');
 const youtube = require('./youtube');
 const { normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem, planApply, restoreUndo, parseGalleryEntry, galleryEntries,
-  inSeason, findIdenticalItem, SCENE_CATEGORIES, SEASON_LABELS, sceneFromMonitor, parseLuminaFile, sceneFile } = require('./scene');
+  inSeason, findIdenticalItem, localPathInUse, SCENE_CATEGORIES, SEASON_LABELS, sceneFromMonitor, parseLuminaFile, sceneFile } = require('./scene');
 const { BUILTIN_SCENES } = require('./scenes');
 const { initAutoUpdate, checkForUpdatesNow } = require('./updater');
 
@@ -1553,8 +1553,8 @@ function startYouTubeDownload(itemId, videoId) {
 
 // YouTube refuses the embed from the file:// wallpaper page, so a youtube item plays from its yt-dlp download:
 // mark a new one downloading before it's stored, then startYouTubeDownload once it is.
-const needsYouTubeDownload = (item) => !!item && item.type === 'youtube' && !item.localPath;
-const markDownloading = (item) => Object.assign(item, { status: 'downloading', progress: 0 });
+const needsYouTubeDownload = (item) => !!item && item.type === 'youtube' && !item.localPath && item.status !== 'downloading';
+const markDownloading = (item) => { item.status = 'downloading'; item.progress = 0; delete item.error; return item; };
 
 /** Add (or re-trigger) a YouTube library item and start its download. */
 function addYouTubeUrl(url) {
@@ -2109,10 +2109,12 @@ function registerIpc() {
     if (!data) return { ok: false, error: 'Invalid gallery entry.' };
     if (data.shaderCode && !(await confirmShaderImport(1))) return { ok: false };
     const state = store.getState();
-    const item = { id: crypto.randomUUID(), ...data };
+    // One library item per video: copies would share (and on removal delete) one downloaded file.
+    const same = data.type === 'youtube' && findIdenticalItem(state.library, data);
+    const item = same || { id: crypto.randomUUID(), ...data };
     const download = needsYouTubeDownload(item);
     if (download) markDownloading(item);
-    state.library.push(item);
+    if (!same) state.library.push(item);
     store.setLibrary(state.library);
     broadcastState();
     if (download) startYouTubeDownload(item.id, item.videoId);
@@ -2136,12 +2138,12 @@ function registerIpc() {
     if (scene.item && scene.item.shaderCode && !findIdenticalItem(store.getState().library, scene.item)
       && !(await confirmShaderImport(1))) return { ok: false };
     const targets = displayId === 'all' ? describeDisplays().map((d) => d.id) : [displayId];
-    const before = new Set(store.getState().library.map((i) => i.id));
     const r = planApply(store.getState(), scene, targets, () => crypto.randomUUID());
     if (!r.ok) return { ok: false, error: r.error, state: buildState() };
-    const added = before.has(r.itemId) ? null : r.library.find((i) => i.id === r.itemId);
-    const download = needsYouTubeDownload(added);
-    if (download) markDownloading(added); // planApply's fresh copy, about to be stored
+    // New or reused, a video that isn't downloaded (or failed) starts downloading now.
+    const at = r.library.findIndex((i) => i.id === r.itemId);
+    const download = needsYouTubeDownload(r.library[at]);
+    if (download) r.library[at] = markDownloading({ ...r.library[at] });
     store.setLibrary(r.library);
     store.setAssignments(r.assignments);
     store.setPlaylists(r.playlists);
@@ -2150,7 +2152,7 @@ function registerIpc() {
     lastSceneUndo = r.undo;
     reconcile();
     broadcastState();
-    if (download) startYouTubeDownload(added.id, added.videoId);
+    if (download) startYouTubeDownload(r.itemId, r.library[at].videoId);
     return { ok: true, state: buildState() };
   });
 
@@ -2312,8 +2314,8 @@ function registerIpc() {
     store.setLibrary(state.library);
     store.setAssignments(state.assignments);
     store.setPlaylists(state.playlists);
-    // Clean up a downloaded YouTube file.
-    if (removed && removed.localPath) {
+    // Clean up a downloaded YouTube file, unless another item still plays it.
+    if (removed && removed.localPath && !localPathInUse(state.library, removed.localPath)) {
       try { fs.unlinkSync(removed.localPath); } catch {}
     }
     reconcile();

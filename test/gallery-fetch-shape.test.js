@@ -41,3 +41,11 @@ test('scene entries are flagged in season by date; broken entries are dropped', 
   assert.deepEqual(galleryEntries({}, new Date()), []);
   assert.deepEqual(galleryEntries(null, new Date()), []);
 });
+
+test('a downloaded file is kept while another library item still uses it', () => {
+  const { localPathInUse } = require('../src/main/scene');
+  const lib = [{ id: 'a', type: 'youtube', videoId: 'dh6jq_5givg', localPath: 'C:/v/dh6jq_5givg.mp4' }, { id: 'b', type: 'viz' }];
+  assert.equal(localPathInUse(lib, 'C:/v/dh6jq_5givg.mp4'), true);
+  assert.equal(localPathInUse(lib.slice(1), 'C:/v/dh6jq_5givg.mp4'), false);
+  assert.equal(localPathInUse(undefined, 'x'), false);
+});
