@@ -2131,7 +2131,9 @@ function registerIpc() {
       scene = BUILTIN_SCENES.find((s) => s.id === id) || (store.getState().scenes || []).find((s) => s.id === id);
       if (!scene) return { ok: false, error: 'Scene not found.', state: buildState() };
     }
-    if (typeof displayId !== 'string' || !displayId) return { ok: false, error: 'No monitor chosen.', state: buildState() };
+    if (displayId !== 'all' && !describeDisplays().some((d) => d.id === displayId)) {
+      return { ok: false, error: 'That monitor isn’t connected.', state: buildState() };
+    }
     // Only code that would be added needs the warning; an identical library item was already accepted.
     if (scene.item && scene.item.shaderCode && !findIdenticalItem(store.getState().library, scene.item)
       && !(await confirmShaderImport(1))) return { ok: false };
@@ -2235,6 +2237,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('media:remove', (_e, id) => {
+    clearSceneUndo(); // undo could restore the removed item's id
     const state = store.getState();
     const removed = state.library.find((i) => i.id === id);
     state.library = state.library.filter((i) => i.id !== id);
@@ -2392,7 +2395,7 @@ function registerIpc() {
     const accentNow = !!store.getState().settings.accentSync;
     if (accentWas && !accentNow) restoreAccentColor();
     else if (!accentWas && accentNow) requestAccentSample();
-    if (spanChanged) reconcile(); // rebuild windows for span ↔ per-monitor
+    if (spanChanged) { clearSceneUndo(); reconcile(); } // rebuild windows for span ↔ per-monitor
     // push volume changes live
     const { settings, library, assignments } = store.getState();
     const byId = new Map(library.map((it) => [it.id, it]));
