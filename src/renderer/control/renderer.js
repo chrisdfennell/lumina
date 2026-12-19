@@ -837,6 +837,14 @@ const BUILTIN_OPTS = {
     { key: 'count', label: 'Bulbs per strand', type: 'range', min: 12, max: 40, step: 2, def: 24 },
     { key: 'palette', label: 'Palette', type: 'select', opts: [['classic', 'Classic'], ['warm', 'Warm white'], ['candy', 'Candy cane'], ['ice', 'Ice']], def: 'classic' },
   ],
+  hexgrid: [
+    { key: 'cell', label: 'Cell size', type: 'range', min: 18, max: 60, step: 1, def: 34 },
+    { key: 'hue', label: 'Color', type: 'hue', def: 190 },
+  ],
+  circuit: [
+    { key: 'density', label: 'Density', type: 'range', min: 1, max: 10, step: 1, def: 5 },
+    { key: 'hue', label: 'Color', type: 'hue', def: 150 },
+  ],
 };
 const SHADER_SPEED = [{ key: 'speed', label: 'Speed', type: 'range', min: 25, max: 300, step: 5, def: 100, unit: '%' }];
 const builtinOpts = (kind, preset) => BUILTIN_OPTS[preset] || (kind === 'shader' ? SHADER_SPEED : []);

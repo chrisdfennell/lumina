@@ -164,6 +164,8 @@ html, body {
 .shader-card[data-canvas="rainglass"] { background-image: linear-gradient(160deg,#0a0f18,#243748); }
 .shader-card[data-canvas="fireplace"] { background-image: radial-gradient(70% 60% at 50% 88%,#ffb347,#e2470f 30%,#3a1208 62%,#0b0605); }
 .shader-card[data-canvas="stringlights"] { background-image: radial-gradient(circle at 18% 30%,#ff3a30 0 3px,transparent 7px),radial-gradient(circle at 40% 42%,#ffb21f 0 3px,transparent 7px),radial-gradient(circle at 62% 42%,#2fd36b 0 3px,transparent 7px),radial-gradient(circle at 84% 30%,#3f7cff 0 3px,transparent 7px),linear-gradient(160deg,#05050a,#141020); }
+.shader-card[data-canvas="hexgrid"] { background-image: radial-gradient(circle at 65% 60%,rgba(70,220,255,.55),transparent 45%),repeating-linear-gradient(60deg,transparent 0 9px,rgba(90,200,235,.28) 9px 10px),repeating-linear-gradient(-60deg,transparent 0 9px,rgba(90,200,235,.28) 9px 10px),linear-gradient(160deg,#04151c,#020709); }
+.shader-card[data-canvas="circuit"] { background-image: radial-gradient(circle at 72% 38%,#c8ffe4 0 2px,rgba(40,230,140,.55) 3px,transparent 10px),linear-gradient(180deg,transparent 37%,#2a7a52 37% 40%,transparent 40%),linear-gradient(180deg,transparent 66%,#1f5a3c 66% 69%,transparent 69%),linear-gradient(90deg,transparent 29%,#1f5a3c 29% 31%,transparent 31%),radial-gradient(circle at 50% 50%,#0e2a1d,#03100a 75%); }
 .shader-card[data-canvas="gameoflife"] { background-image: linear-gradient(135deg,#05140e,#1de9b6 220%); }
 .shader-card[data-canvas="dvd"] { background-image: radial-gradient(circle at 35% 45%,#7c4dff,#000 58%); }
 .shader-card.viz { background-color: #0b0d16; background-image: linear-gradient(160deg,#1a1340,#10203a); }

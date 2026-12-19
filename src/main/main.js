@@ -1834,7 +1834,7 @@ function registerIpc() {
     canvas: {
       constellation: 'Constellation', flowfield: 'Flow Field', bokeh: 'Bokeh',
       dvd: 'Bouncing Logo', gameoflife: 'Game of Life', fireworks: 'Fireworks', rainglass: 'Rain on Glass',
-      fireplace: 'Fireplace', stringlights: 'String Lights',
+      fireplace: 'Fireplace', stringlights: 'String Lights', hexgrid: 'Hex Grid', circuit: 'Circuit',
     },
   };
   ipcMain.handle('media:addBuiltin', (_e, { kind, preset, options }) => {

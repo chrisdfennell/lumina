@@ -5,7 +5,7 @@ const read = (p) => fs.readFileSync(require('path').join(__dirname, '..', p), 'u
 const main = read('src/main/main.js');
 const control = read('src/renderer/control/index.html');
 
-const CANVAS = ['fireplace', 'stringlights'];
+const CANVAS = ['fireplace', 'stringlights', 'hexgrid', 'circuit'];
 const SHADERS = [];
 
 test('each new canvas animation is registered everywhere', () => {
