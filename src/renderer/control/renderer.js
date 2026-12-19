@@ -848,6 +848,8 @@ const BUILTIN_OPTS = {
   ],
   lavalamp: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 20 }],
   ink: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 330 }],
+  topo: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 35 }],
+  crt: [...SHADER_SPEED, { key: 'tint', label: 'Color', type: 'select', opts: [['green', 'Green'], ['amber', 'Amber'], ['white', 'White']], def: 'green' }],
 };
 const builtinOpts = (kind, preset) => BUILTIN_OPTS[preset] || (kind === 'shader' ? SHADER_SPEED : []);
 

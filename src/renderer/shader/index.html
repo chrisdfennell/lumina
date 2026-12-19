@@ -18,6 +18,8 @@
   // Option values reach GLSL text only as clamped numbers printed as float literals.
   const num = (k, d, lo, hi) => { const v = parseFloat(params.get(k)); return isNaN(v) ? d : Math.min(hi, Math.max(lo, v)); };
   const glf = (x) => x.toFixed(4);
+  // crt tint: only these fixed literals reach GLSL; anything else is green.
+  const CRT_TINT = { green: 'vec3(0.25,1.0,0.45)', amber: 'vec3(1.0,0.62,0.12)', white: 'vec3(0.82,0.88,1.0)' };
 
   const COMMON = `precision highp float;
   uniform vec2 u_res; uniform float u_time; uniform float u_audio;
@@ -390,6 +392,165 @@
         col = mix(col, hsv(H - 0.02, 0.95, 0.20), core*0.7);
         float rim = a*(1.0 - a)*4.0;
         col += hsv(H + 0.02, 0.8, 1.0)*rim*(0.08 + 0.25*u_audio);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    topo: `${COMMON}
+      vec3 hsv(float h, float s, float v){ return v*mix(vec3(1.0), clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0,0.0,1.0), s); }
+      float hgt(vec2 q, float t){
+        vec2 w = vec2(noise(q*0.5 + vec2(t, 0.0)), noise(q*0.5 + vec2(4.7, -t)));
+        q += (w - 0.5)*1.4;
+        float v = 0.0, a = 0.5;
+        mat2 r = rot(0.6);
+        for(int i=0;i<4;i++){ v += a*noise(q); q = r*q*2.03 + vec2(1.3, 0.7); a *= 0.47; }
+        return v;
+      }
+      void main(){
+        const float H = ${glf(num('hue', 35, 0, 360) / 360)};
+        vec2 p = (gl_FragCoord.xy*2.0 - u_res.xy)/u_res.y;
+        float px = 2.0/u_res.y;
+        float t = u_time*0.035;
+        const float S = 1.15;
+        vec2 q = p*S + vec2(7.3, 2.1);
+        float h = hgt(q, t);
+        const float E = 0.004;
+        vec2 g = vec2(hgt(q + vec2(E, 0.0), t) - h, hgt(q + vec2(0.0, E), t) - h)/E*S;
+        const float N = 34.0;
+        float v = h*N;
+        float idx = floor(v + 0.5);
+        float d = abs(v - idx)/(N*max(length(g), 0.0001));
+        float major = 1.0 - step(0.5, mod(idx, 5.0));
+        float w = px*mix(0.55, 1.25, major);
+        float line = 1.0 - smoothstep(w, w + px*1.1, d);
+        vec3 n = normalize(vec3(-g*0.35, 1.0));
+        float shade = dot(n, normalize(vec3(-0.6, 0.5, 0.65)));
+        float e = smoothstep(0.25, 0.75, h);
+        vec3 col = mix(hsv(H + 0.48, 0.45, 0.085), hsv(H, 0.40, 0.16), e);
+        col *= 0.55 + 0.65*shade;
+        vec2 gr = abs(fract(p*2.0 + 0.5) - 0.5)/2.0;
+        col += hsv(H, 0.2, 0.05)*(1.0 - smoothstep(px*0.4, px*1.2, min(gr.x, gr.y)));
+        vec3 lc = hsv(H, mix(0.45, 0.60, major), mix(0.42, 0.72, major))*(1.0 + 0.7*u_audio);
+        col = mix(col, lc, line*mix(0.75, 1.0, major));
+        col += hash(gl_FragCoord.xy)*0.012;
+        col *= 1.0 - 0.22*dot(p*vec2(0.6, 1.0), p*vec2(0.6, 1.0));
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    crt: `${COMMON}
+      float seg(vec2 c, float x0, float y0, float x1, float y1){ return step(x0, c.x)*step(c.x, x1)*step(y0, c.y)*step(c.y, y1); }
+      float glyphPix(vec2 c, float seed){
+        float h = floor(hash(vec2(seed, 2.3))*256.0);
+        float lo = step(0.55, hash(vec2(seed, 5.9)));
+        float top = mix(7.0, 5.0, lo), mid = mix(4.0, 3.0, lo);
+        float b0 = mod(h, 2.0), b1 = mod(floor(h/2.0), 2.0), b2 = mod(floor(h/4.0), 2.0), b3 = mod(floor(h/8.0), 2.0);
+        float b4 = mod(floor(h/16.0), 2.0), b5 = mod(floor(h/32.0), 2.0), b6 = mod(floor(h/64.0), 2.0), b7 = mod(floor(h/128.0), 2.0);
+        float v = b0*seg(c, 0.0, top, 4.0, top) + b1*seg(c, 0.0, mid, 4.0, mid) + max(b2, 1.0 - b0)*seg(c, 0.0, 1.0, 4.0, 1.0);
+        v += max(b3, 1.0 - b5)*seg(c, 0.0, mid, 0.0, top) + b4*seg(c, 0.0, 1.0, 0.0, mid);
+        v += b5*seg(c, 4.0, mid, 4.0, top) + max(b6, 1.0 - b4)*seg(c, 4.0, 1.0, 4.0, mid) + b7*(1.0 - b1)*seg(c, 2.0, 1.0, 2.0, top);
+        return min(v, 1.0);
+      }
+      const vec3 TINT = ${Object.hasOwn(CRT_TINT, params.get('tint')) ? CRT_TINT[params.get('tint')] : CRT_TINT.green};
+      void main(){
+        vec2 uv = gl_FragCoord.xy/u_res.xy*2.0 - 1.0;
+        vec2 c = (uv + uv*uv.yx*uv.yx*0.07)*1.025;
+        float px = 2.0/u_res.y;
+        vec2 bd = abs(c) - vec2(0.94);
+        float scr = 1.0 - smoothstep(0.0, px*2.0, length(max(bd, 0.0)) - 0.06);
+        vec2 s = c*0.5 + 0.5;
+        const float R = 30.0;
+        float aspect = u_res.x/u_res.y;
+        float cols = floor(aspect*R/0.6) - 4.0;
+        float k = floor(u_time*0.55);
+        float ph = fract(u_time*0.55);
+        float ease = smoothstep(0.0, 0.12, ph);
+        float gy = s.y*R - 1.2 + 1.0 - ease;
+        float row = floor(gy);
+        float gx = s.x*aspect*R/0.6 - 2.0;
+        float colI = floor(gx);
+        float lid = k - row;
+        float L = mod(lid, 997.0);
+        float empty = step(hash(vec2(L, 3.7)), 0.14);
+        float indent = floor(hash(vec2(L, 9.1))*3.0)*2.0;
+        float len = min(6.0 + floor(hash(vec2(L, 1.3))*cols*0.65), cols - indent)*(1.0 - empty);
+        float typed = row < 0.5 ? floor(clamp(ph*1.4, 0.0, 1.0)*len) : len;
+        float inLine = (1.0 - empty)*step(indent, colI)*step(colI, indent + typed - 1.0)*step(0.0, row);
+        float space = step(hash(vec2(colI*1.7, L)), 0.16);
+        vec2 f = fract(vec2(gx, gy))*vec2(6.0, 9.0);
+        vec2 sub = floor(f);
+        vec2 fs = fract(f);
+        float scanI = 0.3 + 0.7*sin(fs.y*PI);
+        float glyph = inLine*(1.0 - space)*glyphPix(sub, L*7.0 + colI)*(0.8 + 0.2*sin(fs.x*PI))*scanI;
+        float cur = (1.0 - step(0.5, abs(colI - indent - typed)))*(1.0 - step(0.5, abs(row)))*step(0.5, fract(u_time*1.1));
+        cur *= step(1.0, sub.y)*step(sub.y, 7.0)*scanI;
+        float ly = fract(gy) - 0.5;
+        float halo = (1.0 - empty)*step(0.0, row)*smoothstep(indent - 1.5, indent, gx)*(1.0 - smoothstep(indent + typed, indent + typed + 1.5, gx))*exp(-ly*ly*8.0);
+        float scan = 0.55 + 0.45*sin(fract(s.y*R*9.0)*PI);
+        vec3 col = TINT*0.018*scan;
+        col += TINT*(glyph + cur)*(0.55 + 0.3*u_audio);
+        col += TINT*halo*(0.035 + 0.12*u_audio);
+        float band = fract(s.y - u_time*0.08) - 0.5;
+        col += TINT*0.022*exp(-band*band*60.0);
+        col *= 0.96 + 0.04*hash(vec2(floor(u_time*24.0), 1.7));
+        col *= 1.0 - 0.45*pow(length(c*vec2(0.85, 1.0)), 3.0)*0.5;
+        col += vec3(0.04)*pow(max(0.0, 1.0 - length(c - vec2(-0.55, 0.6))*1.6), 3.0);
+        vec3 bezel = vec3(0.022, 0.022, 0.024)*(1.0 - 0.4*length(uv)) + TINT*0.02*(1.0 - smoothstep(0.0, 0.15, length(max(bd, 0.0)) - 0.06));
+        gl_FragColor = vec4(mix(bezel, col, scr), 1.0);
+      }`,
+    pines: `${COMMON}
+      float layer(vec2 p, float dens, float hb, float hv, float sp, float gy, float seed, float px){
+        float x = p.x*dens + seed*17.0;
+        float id0 = floor(x);
+        float side = fract(x) < 0.5 ? -1.0 : 1.0;
+        float cov = 0.0;
+        for(int j=0;j<2;j++){
+          float id = id0 + float(j)*side;
+          if(hash(vec2(id, seed + 0.5)) < sp) continue;
+          float cx = id + 0.5 + (hash(vec2(seed, id)) - 0.5)*0.3;
+          float u = abs(x - cx)/dens;
+          float h = hb + hv*hash(vec2(id*1.3, seed));
+          float v = (p.y - gy)/h;
+          float tier = fract(v*5.0 + 0.2);
+          float wv = h*0.30*(1.0 - v)*(1.0 - 0.5*tier)*(0.9 + 0.2*hash(vec2(id, floor(v*5.0 + 0.2))));
+          float c = (1.0 - smoothstep(wv - px, wv + px, u))*step(0.0, v)*step(v, 1.0);
+          c = max(c, (1.0 - smoothstep(h*0.02, h*0.02 + px, u))*step(-0.2, v)*step(v, 0.1));
+          cov = max(cov, c);
+        }
+        return max(cov, 1.0 - smoothstep(gy - px, gy + px, p.y));
+      }
+      void main(){
+        vec2 p = (gl_FragCoord.xy*2.0 - u_res.xy)/u_res.y;
+        float px = 2.0/u_res.y;
+        float t = u_time*0.06;
+        vec3 col = mix(vec3(0.05,0.08,0.15), vec3(0.008,0.012,0.035), smoothstep(-0.4, 1.0, p.y));
+        vec2 sg = p*70.0;
+        vec2 sid = floor(sg);
+        float sh = hash(sid);
+        float sd = length(fract(sg) - 0.5 - (vec2(hash(sid + 3.1), hash(sid + 7.7)) - 0.5)*0.6);
+        float tw = 0.6 + 0.4*sin(u_time*1.5 + sh*80.0);
+        col += vec3(0.85,0.9,1.0)*step(0.975, sh)*(1.0 - smoothstep(0.03, 0.09, sd))*tw*smoothstep(-0.3, 0.4, p.y);
+        vec3 aur = vec3(0.0);
+        for(int i=0;i<2;i++){
+          float fi = float(i);
+          float x = p.x*(0.75 + 0.35*fi) + fi*3.7;
+          float base = 0.10 + 0.26*fi + 0.5*(fbm(vec2(x*0.45 + t*0.6, t*0.25 + fi*4.0)) - 0.5);
+          float dy = p.y - base;
+          float rays = 0.45 + 0.55*noise(vec2(x*16.0 + 3.0*noise(vec2(x*2.0, t)), t*1.5 + fi*9.0));
+          float fold = 0.5 + 0.5*sin(x*2.3 + t*2.0 + 3.0*noise(vec2(x*0.8 - t, fi)));
+          float body = smoothstep(-0.16, 0.02, dy)*smoothstep(-0.16, 0.02, dy)*exp(-max(dy, 0.0)*(2.6 + 1.4*fi));
+          vec3 c = mix(vec3(0.15,1.0,0.55), vec3(0.55,0.25,0.85), smoothstep(0.05, 0.6, dy));
+          aur += c*body*rays*(0.35 + 0.65*fold)*(0.55 - 0.22*fi);
+        }
+        aur *= 1.0 + 0.9*u_audio;
+        col += aur;
+        vec3 glow = vec3(0.10,0.35,0.25)*(0.5 + 0.5*u_audio);
+        float gf = -0.34 + 0.05*(noise(vec2(p.x*1.5, 1.0)) - 0.5);
+        float lf = layer(p, 26.0, 0.09, 0.08, 0.1, gf, 1.0, px);
+        col = mix(col, vec3(0.045,0.07,0.11) + glow*0.12, lf);
+        float gm = -0.58 + 0.10*(noise(vec2(p.x*0.9, 5.0)) - 0.5);
+        float lm = layer(p, 10.0, 0.20, 0.16, 0.2, gm, 2.0, px);
+        col = mix(col, vec3(0.022,0.035,0.055) + glow*0.05, lm);
+        float gn = -0.92 + 0.14*(noise(vec2(p.x*0.6, 9.0)) - 0.5);
+        float ln = layer(p, 3.4, 0.55, 0.45, 0.45, gn, 3.0, px);
+        col = mix(col, vec3(0.006,0.01,0.016), ln);
+        col *= 1.0 - 0.18*dot(p*vec2(0.5, 1.0), p*vec2(0.5, 1.0));
         gl_FragColor = vec4(col, 1.0);
       }`,
   };
