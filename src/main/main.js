@@ -53,15 +53,11 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // to a separate surface that doesn't present in the reparented wallpaper window.
 app.commandLine.appendSwitch('disable-site-isolation-trials');
 //
-// 2) THE key fix. Chromium presents window content via DirectComposition (a DWM
-//    visual attached to the window's HWND). Once the window is SetParent()'d into
-//    the desktop's WorkerW, that DComp visual is never composited onto the
-//    desktop — the window sits in the correct layer (with GPU on it even shows an
-//    opaque white backbuffer over the wallpaper) but the actual rendered content
-//    never appears. Disabling Direct Composition forces the legacy swap-chain
-//    present path, which DOES paint into a reparented child window. GPU
-//    rasterization and video decode are kept, so playback stays smooth.
-app.commandLine.appendSwitch('disable-direct-composition');
+// 2) Keep Direct Composition ON. Electron 31 needed --disable-direct-composition
+//    to paint inside the WorkerW; on Electron 42 that switch does the opposite:
+//    Chromium creates no "Intermediate D3D Window" for the re-parented window, its
+//    render widget stays hidden and the static wallpaper shows (guarded by
+//    test/chromium-switches.test.js).
 //
 // 3) Multi-monitor DPI. We size/position the reparented wallpaper windows with
 //    raw Win32 SetWindowPos in PHYSICAL pixels (see wallpaper.js / physicalLayout).

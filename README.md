@@ -180,8 +180,8 @@ Progman ──► WorkerW (desktop wallpaper host)
 
 - Re-parents borderless Electron windows into the desktop `WorkerW` so content
   renders behind icons.
-- Disables DirectComposition + forces device-scale-factor 1 so the GPU swap-chain
-  presents correctly in the re-parented, mixed-DPI window.
+- Forces device-scale-factor 1 so the GPU surface fills the re-parented,
+  mixed-DPI window (DirectComposition stays on: Electron 42 needs it there).
 - Win32 FFI via [`koffi`](https://koffi.dev) (`SetParent`, `SetWindowPos`, loopback audio, …).
 
 ---
