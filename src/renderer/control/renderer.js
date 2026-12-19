@@ -829,6 +829,14 @@ const BUILTIN_OPTS = {
     { key: 'speed', label: 'Speed', type: 'range', min: 1, max: 12, step: 1, def: 5 },
   ],
   rainglass: [{ key: 'intensity', label: 'Intensity', type: 'range', min: 1, max: 10, step: 1, def: 5 }],
+  fireplace: [
+    { key: 'intensity', label: 'Intensity', type: 'range', min: 1, max: 10, step: 1, def: 6 },
+    { key: 'hue', label: 'Color', type: 'hue', def: 22 },
+  ],
+  stringlights: [
+    { key: 'count', label: 'Bulbs per strand', type: 'range', min: 12, max: 40, step: 2, def: 24 },
+    { key: 'palette', label: 'Palette', type: 'select', opts: [['classic', 'Classic'], ['warm', 'Warm white'], ['candy', 'Candy cane'], ['ice', 'Ice']], def: 'classic' },
+  ],
 };
 const SHADER_SPEED = [{ key: 'speed', label: 'Speed', type: 'range', min: 25, max: 300, step: 5, def: 100, unit: '%' }];
 const builtinOpts = (kind, preset) => BUILTIN_OPTS[preset] || (kind === 'shader' ? SHADER_SPEED : []);

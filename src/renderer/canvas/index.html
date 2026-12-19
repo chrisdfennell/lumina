@@ -20,6 +20,7 @@
   const ctx = cv.getContext('2d');
   let W = 0, H = 0, DPR = 1, t = 0, paused = false;
   let powerScale = 1, frameMinMs = 0, lastFrame = 0;
+  let audio = 0; // 0..1 from the wallpaper's audio-reactive feed; animations may read it
   const rnd = Math.random;
 
   function resize() {
@@ -32,6 +33,7 @@
     const d = e.data;
     if (d === 'pause') paused = true;
     else if (d === 'resume') paused = false;
+    else if (d && d.type === 'lumina:audio') audio = Math.max(0, Math.min(1, +d.level || 0));
     else if (d && d.type === 'lumina:power') {
       frameMinMs = d.fps > 0 ? 1000 / d.fps : 0;
       const sc = d.scale || 1;
@@ -177,6 +179,211 @@
           ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill();
           if (d.y > H + 20) this.drops.splice(i, 1);
         }
+      },
+    },
+    fireplace: {
+      init() {
+        const S = this.S = H / 720, cx = this.cx = W / 2, fy = this.fy = H * 0.84;
+        this.int = Math.max(1, Math.min(10, optn('intensity', 6)));
+        this.hue = optn('hue', 22);
+        this.parts = []; this.sparks = []; this.time = 0; this.au = 0; this.acc = 0; this.last = 0; this.energy = 1;
+        this.baseY = fy - 52 * S;
+        this.tongues = [-175, -118, -60, 0, 58, 116, 172].map((o) => ({ x: cx + o * S, x0: cx + o * S, w: 0.45 + 0.55 * Math.exp(-((o / 140) ** 2)), p: rnd() * 7, q: rnd() * 7, s: 0 }));
+        const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return [c, c.getContext('2d')]; };
+        const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
+        // Flame sprites: one soft glow per stage of a particle's life, yellow-white to deep red.
+        this.spr = [];
+        for (let i = 0; i < 24; i++) {
+          const f = i / 23, h = this.hue + 28 - 42 * f * f, l = 70 - 30 * f * f;
+          const [c, g] = mk(64, 64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+          gr.addColorStop(0, hsl(h, 100, l, 1)); gr.addColorStop(0.4, hsl(h, 100, l * 0.85, 0.6)); gr.addColorStop(1, hsl(h, 100, l * 0.6, 0));
+          g.fillStyle = gr; g.fillRect(0, 0, 64, 64); this.spr.push(c);
+        }
+        [this.spark] = mk(16, 16); { const g = this.spark.getContext('2d'), gr = g.createRadialGradient(8, 8, 0, 8, 8, 8); gr.addColorStop(0, hsl(this.hue + 25, 100, 85)); gr.addColorStop(0.3, hsl(this.hue + 10, 100, 60, 0.7)); gr.addColorStop(1, hsl(this.hue, 100, 50, 0)); g.fillStyle = gr; g.fillRect(0, 0, 16, 16); }
+        [this.halo] = mk(256, 256); { const g = this.halo.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, hsl(this.hue + 8, 100, 55, 0.5)); gr.addColorStop(0.4, hsl(this.hue, 100, 40, 0.15)); gr.addColorStop(1, hsl(this.hue, 100, 30, 0)); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+        // Back wall of sooty bricks and a stone hearth, plus a copy lit by the fire that the flicker fades in.
+        const bricks = [], bh = 34 * S, bw = 92 * S, gap = 3 * S, floor = H * 0.86;
+        for (let row = 0, y = floor - bh; y > -bh; row++, y -= bh) for (let x = (row % 2) * -bw / 2; x < W; x += bw) bricks.push([x + gap / 2, y + gap / 2, bw - gap, bh - gap, rnd()]);
+        const wall = (lit) => {
+          const [c, g] = mk(W, H);
+          g.fillStyle = lit ? hsl(this.hue - 10, 45, 9) : '#070505'; g.fillRect(0, 0, W, H);
+          for (const [x, y, w, h, v] of bricks) { g.fillStyle = lit ? hsl(this.hue - 12 + v * 10, 50, 17 + v * 9) : hsl(12, 20, 5 + v * 4); g.fillRect(x, y, w, h); }
+          const fl = g.createLinearGradient(0, floor, 0, H);
+          fl.addColorStop(0, lit ? hsl(this.hue - 5, 35, 30) : '#16110e'); fl.addColorStop(0.06, lit ? hsl(this.hue - 5, 30, 16) : '#0d0a09'); fl.addColorStop(1, lit ? hsl(this.hue, 25, 6) : '#050404');
+          g.fillStyle = fl; g.fillRect(0, floor, W, H - floor);
+          const sh = g.createLinearGradient(0, 0, 0, H * 0.6); sh.addColorStop(0, 'rgba(0,0,0,0.85)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = sh; g.fillRect(0, 0, W, H * 0.6);
+          g.drawImage(back, 0, 0); // the back log sits in both layers, so the lit fade leaves it unchanged
+          if (lit) {
+            g.globalCompositeOperation = 'destination-in';
+            const m = g.createRadialGradient(cx, fy - 60 * S, 0, cx, fy - 60 * S, Math.max(W * 0.45, 620 * S));
+            m.addColorStop(0, '#000'); m.addColorStop(0.35, 'rgba(0,0,0,0.55)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = m; g.fillRect(0, 0, W, H);
+          }
+          return c;
+        };
+        // Logs: charred bark, end grain and a fire-lit rim; the back log sits behind the flames.
+        const log = (g, x1, y1, x2, y2, r) => {
+          const a = Math.atan2(y2 - y1, x2 - x1), len = Math.hypot(x2 - x1, y2 - y1);
+          g.save(); g.translate(x1, y1); g.rotate(a);
+          const b = g.createLinearGradient(0, -r, 0, r);
+          b.addColorStop(0, hsl(this.hue + 5, 90, 42)); b.addColorStop(0.12, '#3a1c10'); b.addColorStop(0.45, '#1b100b'); b.addColorStop(1, '#070404');
+          g.fillStyle = b; g.beginPath(); g.roundRect(0, -r, len, 2 * r, r * 0.35); g.fill();
+          g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 1.5 * S;
+          for (let i = 0; i < len / (14 * S); i++) { const sx = rnd() * len, sy = (rnd() * 1.6 - 0.8) * r; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + (20 + rnd() * 40) * S, sy + (rnd() - 0.5) * 4 * S); g.stroke(); }
+          g.shadowColor = hsl(this.hue + 10, 100, 55); g.shadowBlur = 8 * S; g.strokeStyle = hsl(this.hue + 15, 100, 60, 0.85); g.lineWidth = 1.6 * S;
+          for (let i = 0; i < 4; i++) { const sx = (0.15 + rnd() * 0.7) * len, sy = -r * (0.2 + rnd() * 0.5); g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + (10 + rnd() * 18) * S, sy + (rnd() - 0.3) * 5 * S); g.stroke(); }
+          g.shadowBlur = 0;
+          g.fillStyle = '#4a3020'; g.beginPath(); g.ellipse(len, 0, r * 0.38, r, 0, 0, 7); g.fill();
+          g.strokeStyle = '#2a1a10'; g.lineWidth = 1.2 * S; for (let k = 0.3; k < 1; k += 0.25) { g.beginPath(); g.ellipse(len, 0, r * 0.38 * k, r * k, 0, 0, 7); g.stroke(); }
+          g.restore();
+        };
+        let [back, g] = mk(W, H); log(g, cx - 235 * S, fy - 42 * S, cx + 225 * S, fy - 38 * S, 28 * S);
+        this.wallDark = wall(false); this.wallLit = wall(true);
+        [this.logsFront, g] = mk(W, H);
+        for (let i = 0; i < 70; i++) { const x = cx + (rnd() - 0.5) * 430 * S, y = fy + (rnd() - 0.2) * 10 * S, r = (3 + rnd() * 7) * S; g.fillStyle = hsl(this.hue - 10 + rnd() * 25, 100, 20 + rnd() * 30); g.shadowColor = hsl(this.hue, 100, 50); g.shadowBlur = 10 * S; g.beginPath(); g.ellipse(x, y, r * 1.4, r, 0, 0, 7); g.fill(); }
+        g.shadowBlur = 0;
+        log(g, cx - 270 * S, fy + 2 * S, cx + 70 * S, fy - 22 * S, 33 * S);
+        log(g, cx + 262 * S, fy + 6 * S, cx - 55 * S, fy - 26 * S, 31 * S);
+        for (let i = 0; i < 100; i++) this.step(1 / 60); // pre-warm so the fire is lit on the first frame
+      },
+      step(dt) {
+        const S = this.S, k = dt * 60;
+        this.time += dt; this.au += (audio - this.au) * Math.min(1, 0.2 * k);
+        const tm = this.time, boost = 1 + 0.4 * this.au;
+        let e = 0;
+        for (const tg of this.tongues) { tg.x = tg.x0 + Math.sin(tm * 0.9 + tg.p) * 8 * S; tg.s = tg.w * (0.7 + 0.22 * Math.sin(tm * 2.3 + tg.p) * Math.sin(tm * 3.7 + tg.q) + 0.18 * Math.max(0, Math.sin(tm * 1.1 + tg.q * 2)) ** 6); e += tg.s; }
+        this.energy = e / this.tongues.length * 1.6 * boost;
+        const hMax = H * (0.22 + 0.04 * this.int) * boost;
+        this.acc += dt * (40 + 36 * this.int) * (1 + 0.3 * this.au);
+        while (this.acc >= 1) {
+          this.acc--;
+          if (this.parts.length >= 400) continue;
+          const tg = this.tongues[(rnd() * this.tongues.length) | 0], L = 0.6 + rnd() * 0.6;
+          this.parts.push({ tx: tg.x, x: tg.x + (rnd() + rnd() - 1) * 44 * S, y: this.baseY + rnd() * 12 * S, age: 0, L, vy: -hMax * tg.s * (0.65 + rnd() * 0.5) / L, r0: (20 + rnd() * 14) * S * (0.85 + this.int * 0.03), sd: rnd() * 7 });
+        }
+        for (let i = this.parts.length - 1; i >= 0; i--) {
+          const p = this.parts[i]; p.age += dt; const f = p.age / p.L;
+          if (f >= 1) { this.parts[i] = this.parts[this.parts.length - 1]; this.parts.pop(); continue; }
+          p.y += p.vy * dt * (0.75 + 0.5 * f);
+          p.x += (p.tx - p.x) * 0.04 * k + Math.sin(tm * 5 + p.y * 0.012 / S + p.sd) * 0.9 * S * k * f;
+        }
+        if (this.sparks.length < 50 && rnd() < dt * (1.5 + this.int * 0.5 + this.au * 14)) {
+          this.sparks.push({ x: this.cx + (rnd() - 0.5) * 300 * S, y: this.baseY - rnd() * 60 * S, vx: (rnd() - 0.5) * 50 * S, vy: -(110 + rnd() * 170) * S * boost, age: 0, L: 1.4 + rnd() * 1.8, sd: rnd() * 7 });
+        }
+        for (let i = this.sparks.length - 1; i >= 0; i--) {
+          const s = this.sparks[i]; s.age += dt;
+          if (s.age >= s.L) { this.sparks.splice(i, 1); continue; }
+          s.x += (s.vx + Math.sin(tm * 3 + s.sd) * 40 * S) * dt; s.y += s.vy * dt; s.vy *= 1 - 0.4 * dt;
+        }
+      },
+      frame() {
+        const now = performance.now(), dt = Math.min(0.1, this.last ? (now - this.last) / 1000 : 1 / 60); this.last = now;
+        this.step(dt);
+        const S = this.S, E = Math.min(1.4, this.energy);
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+        ctx.drawImage(this.wallDark, 0, 0);
+        ctx.globalAlpha = Math.min(1, 0.45 + 0.45 * E); ctx.drawImage(this.wallLit, 0, 0); ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'lighter';
+        const n = this.spr.length;
+        for (const p of this.parts) {
+          const f = p.age / p.L, r = Math.max(2 * S, p.r0 * (1 - f * f * 0.85));
+          ctx.globalAlpha = 0.4 * Math.min(1, f * 5) * (1 - f) ** 0.35;
+          ctx.drawImage(this.spr[Math.min(n - 1, (f * n) | 0)], p.x - r, p.y - 1.8 * r, 2 * r, 3.4 * r);
+        }
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+        ctx.drawImage(this.logsFront, 0, 0);
+        ctx.globalCompositeOperation = 'lighter';
+        const hr = 560 * S * (0.85 + 0.2 * E);
+        ctx.globalAlpha = 0.35 + 0.3 * E; ctx.drawImage(this.halo, this.cx - hr, this.baseY - 40 * S - hr * 0.8, 2 * hr, 1.6 * hr);
+        for (const s of this.sparks) {
+          const f = s.age / s.L, r = 5 * S * (1 - f * 0.6);
+          ctx.globalAlpha = Math.min(1, (1 - f) * 1.5) * (0.6 + 0.4 * Math.sin(this.time * 20 + s.sd));
+          ctx.drawImage(this.spark, s.x - r, s.y - r, 2 * r, 2 * r);
+        }
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      },
+    },
+    stringlights: {
+      PALETTES: { classic: ['#ff3a30', '#ffb21f', '#2fd36b', '#3f7cff', '#ff52c8'], warm: ['#ffd193', '#ffc87e', '#ffdca8'], candy: ['#ff2a3c', '#fff2ea'], ice: ['#46a0ff', '#eaf6ff'] },
+      init() {
+        const S = this.S = H / 720;
+        this.count = Math.max(12, Math.min(40, Math.round(optn('count', 24))));
+        const pal = this.PALETTES[opt('palette', 'classic')] || this.PALETTES.classic;
+        this.time = 0; this.au = 0; this.last = 0;
+        const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return [c, c.getContext('2d')]; };
+        // Backdrop: near-black night with a few out-of-focus lights far behind.
+        let g; [this.bg, g] = mk(W, H);
+        const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#05050a'); sky.addColorStop(0.6, '#0a0910'); sky.addColorStop(1, '#0d0a0c');
+        g.fillStyle = sky; g.fillRect(0, 0, W, H);
+        for (let i = 0; i < 22; i++) {
+          const x = rnd() * W, y = H * (0.35 + rnd() * 0.65), r = (18 + rnd() * 60) * S, c = pal[(rnd() * pal.length) | 0];
+          const b = g.createRadialGradient(x, y, 0, x, y, r); b.addColorStop(0, c + '14'); b.addColorStop(0.7, c + '0c'); b.addColorStop(1, c + '00');
+          g.fillStyle = b; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+        }
+        // One glow sprite and one bulb sprite per palette colour.
+        const bs = this.bs = 21 * S * Math.max(0.7, Math.min(1.15, 24 / this.count));
+        this.glow = pal.map((c) => { const [cv2, gg] = mk(128, 128), gr = gg.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, c); gr.addColorStop(0.12, c + 'b0'); gr.addColorStop(0.35, c + '38'); gr.addColorStop(1, c + '00'); gg.fillStyle = gr; gg.fillRect(0, 0, 128, 128); return cv2; });
+        this.body = pal.map((c) => {
+          const w = bs * 0.62, [cv2, gg] = mk(w + 4, bs * 1.45 + 4), cxb = (w + 4) / 2, top = 2;
+          gg.fillStyle = '#1d2a1f'; gg.fillRect(cxb - w * 0.3, top, w * 0.6, bs * 0.38);
+          gg.fillStyle = 'rgba(255,255,255,0.12)'; gg.fillRect(cxb - w * 0.3, top + bs * 0.12, w * 0.6, bs * 0.04);
+          const y0 = top + bs * 0.36, gr = gg.createRadialGradient(cxb, y0 + bs * 0.55, 0, cxb, y0 + bs * 0.45, w * 0.7);
+          gr.addColorStop(0, '#fff'); gr.addColorStop(0.35, c); gr.addColorStop(1, c + 'a0');
+          gg.fillStyle = gr; gg.beginPath(); gg.moveTo(cxb - w * 0.28, y0);
+          gg.bezierCurveTo(cxb - w * 0.55, y0 + bs * 0.35, cxb - w * 0.4, y0 + bs * 0.95, cxb, y0 + bs * 1.05);
+          gg.bezierCurveTo(cxb + w * 0.4, y0 + bs * 0.95, cxb + w * 0.55, y0 + bs * 0.35, cxb + w * 0.28, y0); gg.fill();
+          gg.fillStyle = 'rgba(255,255,255,0.55)'; gg.beginPath(); gg.ellipse(cxb - w * 0.16, y0 + bs * 0.4, w * 0.07, bs * 0.2, 0.15, 0, 7); gg.fill();
+          return cv2;
+        });
+        // Three strands; each is one or two sagging swags between anchors (fractions of W, H).
+        this.strands = [
+          { ax: [-0.04, 1.04], ay: [0.03, 0.06], sag: [0.10] },
+          { ax: [-0.04, 0.52, 1.04], ay: [0.22, 0.19, 0.23], sag: [0.09, 0.10] },
+          { ax: [-0.04, 1.04], ay: [0.34, 0.30], sag: [0.17] },
+        ].map((s, si) => ({ ...s, ph: si * 1.9, bulbs: Array.from({ length: this.count }, (_, k) => ({
+          u: -0.04 + 1.08 * (k + 0.5) / this.count, c: (si * 2 + k) % pal.length, ph: rnd() * 7, sp: 0.5 + rnd() * 1.4, tilt: (rnd() - 0.5) * 0.35, spark: rnd() < 0.12,
+        })) }));
+      },
+      wireY(s, xf, sway) {
+        let j = 0; while (j < s.sag.length - 1 && xf > s.ax[j + 1]) j++;
+        const u = Math.max(0, Math.min(1, (xf - s.ax[j]) / (s.ax[j + 1] - s.ax[j]))), c = 1.4;
+        const dip = 1 - (Math.cosh(c * (2 * u - 1)) - 1) / (Math.cosh(c) - 1); // catenary-like
+        return (s.ay[j] + (s.ay[j + 1] - s.ay[j]) * u + s.sag[j] * (1 + sway) * dip) * H;
+      },
+      frame() {
+        const now = performance.now(), dt = Math.min(0.1, this.last ? (now - this.last) / 1000 : 1 / 60); this.last = now;
+        this.time += dt; this.au += (audio - this.au) * Math.min(1, 12 * dt);
+        const S = this.S, tm = this.time, au = this.au, bs = this.bs;
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+        ctx.drawImage(this.bg, 0, 0);
+        const lit = [];
+        for (const s of this.strands) {
+          const sway = 0.05 * Math.sin(tm * 0.6 + s.ph);
+          ctx.strokeStyle = '#2b2722'; ctx.lineWidth = 2 * S; ctx.beginPath();
+          for (let i = 0; i <= 90; i++) { const xf = -0.05 + 1.1 * i / 90, y = this.wireY(s, xf, sway); i ? ctx.lineTo(xf * W, y) : ctx.moveTo(xf * W, y); }
+          ctx.stroke();
+          for (const b of s.bulbs) {
+            const x = b.u * W, y = this.wireY(s, b.u, sway), slope = (this.wireY(s, b.u + 0.004, sway) - y) / (0.004 * W);
+            const a = Math.atan(slope) * 0.5 + b.tilt + 0.05 * Math.sin(tm * 1.3 + b.ph);
+            let v = 0.74 + 0.18 * Math.sin(tm * b.sp + b.ph) + 0.08 * Math.sin(tm * b.sp * 2.7 + b.ph * 1.3);
+            if (b.spark) v *= 0.45 + 0.55 * Math.max(0, Math.sin(tm * 2.2 + b.ph)) ** 0.3;
+            v = Math.min(1.3, v * (1 + 0.45 * au));
+            const img = this.body[b.c];
+            ctx.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), x, y);
+            ctx.globalAlpha = Math.min(1, 0.45 + 0.55 * v);
+            ctx.drawImage(img, -img.width / 2, -2);
+            lit.push(b.c, x - Math.sin(a) * bs * 0.95, y + Math.cos(a) * bs * 0.95, v);
+          }
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < lit.length; i += 4) {
+          const v = lit[i + 3], r = 62 * S * (0.7 + 0.35 * v) * (1 + 0.35 * au) * (bs / (21 * S));
+          ctx.globalAlpha = Math.min(1, 0.12 + 0.5 * v);
+          ctx.drawImage(this.glow[lit[i]], lit[i + 1] - r, lit[i + 2] - r, 2 * r, 2 * r);
+        }
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       },
     },
   };
