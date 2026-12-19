@@ -61,7 +61,7 @@ vibes (Cozy · Gaming & tech · Nature · Space · Holiday & winter).
 - **In season** — scenes tagged for the current date (Halloween, winter, spring…) get their own row
 - **Apply** — with one monitor it applies straight away; with several you pick a monitor or **All monitors**. In span mode it applies to the span
 - **Undo** — from the toast or **Undo last scene**
-- **Save your own** — **Save this monitor's look…** stores what a monitor shows now; scenes land in a **Yours** row, with **Rename · Export… · Delete** under the card's More menu. Once you have scenes of your own the vibe rows fold behind **Show all scenes**
+- **Save your own** — **Save this monitor's look…** stores what a monitor shows now; scenes land in a **Yours** row, with **Rename · Export… · Delete** under the card's More menu. Once your library has any items, the vibe rows fold behind **Show all scenes**
 - **Share** — **Export…** writes a scene `.lumina` file and **Import…** adds one to **Yours** (it is not applied). Scenes that use a local file can't be exported
 
 A scene file is JSON: `{ "lumina": "scene", "version": 1, "name", "category", "season"?, "credit"?, "item", "look"?, "widgets"? }`.
@@ -118,8 +118,8 @@ Use the item's ⚙ → *Regenerate depth map* after swapping in your own map to 
 ## 🌌 Community gallery
 
 The in-app **Gallery** button lists shared presets and scenes from a public GitHub index and
-installs them in one click. Search by name, or filter by chip: All · In season · each category · Video loops
-(chips with nothing in them are hidden). Scene entries have **Apply**; presets have **Add to library** (presets containing custom GLSL always ask for
+installs them in one click. Search by name, description or author, or filter by chip: All · In season · each category · Video loops
+(chips with nothing in them are hidden). Every entry has **Add to library**; scene entries also have **Apply** (presets containing custom GLSL always ask for
 confirmation first). To share yours, open a PR against
 [**chrisdfennell/lumina-gallery**](https://github.com/chrisdfennell/lumina-gallery) adding an
 entry to `index.json`:
