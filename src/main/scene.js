@@ -160,5 +160,18 @@ function inSeason(scenes, date) {
   return order.flatMap((id) => scenes.filter((s) => s.season === id));
 }
 
+// Gallery entries: old format (name/author/description/preview/item) plus optional scene fields.
+function parseGalleryEntry(raw) {
+  const s = sanitizeScene(raw);
+  if (!s) return null;
+  return {
+    ...s,
+    author: String(raw.author || '').slice(0, 40),
+    description: String(raw.description || '').slice(0, 200),
+    preview: /^https:\/\//i.test(raw.preview || '') ? String(raw.preview) : null,
+    scene: !!(s.look || s.widgets),
+  };
+}
+
 module.exports = { OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
-  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason };
+  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason, parseGalleryEntry };
