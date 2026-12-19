@@ -78,6 +78,31 @@ html, body {
 .lib-search:focus { border-color: var(--accent); }
 .card .row .icon-btn { flex: 0 0 auto; width: 32px; padding: 0; font-size: 14px; }
 
+/* ---------- Scenes ---------- */
+/* Small, with negative margins, so showing it doesn't push the shelf down. */
+.scenes .scene-undo { margin: -8px 0 -8px auto; height: 30px; padding: 0 12px; font-size: 12px; }
+#scenes { display: flex; flex-direction: column; gap: 16px; }
+.scene-row-label { margin: 0 0 9px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+.scene-strip {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 208px; gap: 14px;
+  overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 0 10px;
+}
+.scene-strip::-webkit-scrollbar { height: 6px; }
+.scene-strip::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; }
+.scene-card { scroll-snap-align: start; }
+.scene-card:has(.btn:focus-visible) { border-color: var(--accent); }
+.scene-card .info .name { font-size: 13px; font-weight: 600; }
+.scene-card .info .meta { color: var(--text-faint); font-size: 11.5px; margin-top: 2px; }
+/* A user scene without a still: a flat panel tinted from its name. */
+.scene-card .thumb.tint { background: hsl(var(--hue) 28% 21%); place-items: end start; padding: 12px; }
+.scene-card .tint-name {
+  font-size: 17px; font-weight: 600; line-height: 1.2; color: hsl(var(--hue) 45% 86%);
+  overflow-wrap: anywhere;
+}
+.scene-card .btn:focus-visible, .toast-action:focus-visible, .popover button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
 /* ---------- Dropzone ---------- */
 .dropzone {
   border: 1.5px dashed var(--border-strong);
@@ -588,3 +613,11 @@ input[type="range"].range:active::-webkit-slider-thumb { transform: scale(1.05);
   transition: opacity 0.2s, transform 0.2s; z-index: 200;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+.toast.has-action { display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; }
+.toast.has-action.show { pointer-events: auto; }
+.toast-action {
+  height: 28px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text);
+  font-size: 12.5px; font-weight: 600;
+}
+.toast-action:hover { border-color: var(--accent); }

@@ -23,10 +23,17 @@ const FIT_OPTIONS = [
   { value: 'none', label: 'Center', hint: 'Native size, centered' },
 ];
 
-function toast(msg, ms = 2200) {
+// action = { label, onClick } adds a button (e.g. Undo) and lets the toast take clicks.
+function toast(msg, ms = 2200, action) {
   let t = $('.toast');
-  if (!t) { t = el('div', 'toast'); document.body.appendChild(t); }
+  if (!t) { t = el('div', 'toast'); t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.textContent = msg;
+  t.classList.toggle('has-action', !!action);
+  if (action) {
+    const b = el('button', 'toast-action', action.label);
+    b.onclick = () => { t.classList.remove('show'); action.onClick(); };
+    t.appendChild(b);
+  }
   t.classList.add('show');
   clearTimeout(t._timer);
   t._timer = setTimeout(() => t.classList.remove('show'), ms);
@@ -72,6 +79,7 @@ function thumbFor(item) {
 
 // ---------- rendering ----------
 function render() {
+  renderScenes();
   renderMonitors();
   renderLibrary();
   renderSettings();
@@ -90,6 +98,103 @@ function renderProfiles() {
   const has = !!sel.value;
   $('#profile-load').disabled = !has;
   $('#profile-delete').disabled = !has;
+}
+
+// ---------- scenes ----------
+// Stable hue from a name, for user scenes that have no still.
+const nameHue = (s) => [...(s || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+
+function sceneCard(view) {
+  const sc = state.scenes;
+  const card = el('div', 'card scene-card');
+  const thumb = el('div', 'thumb');
+  if (view.preview) {
+    const img = el('img');
+    img.loading = 'lazy'; img.alt = ''; img.src = view.preview; // the name sits right below
+    thumb.appendChild(img);
+  } else {
+    thumb.classList.add('tint');
+    thumb.style.setProperty('--hue', nameHue(view.name));
+    thumb.appendChild(el('span', 'tint-name', view.name)).setAttribute('aria-hidden', 'true');
+  }
+  card.appendChild(thumb);
+
+  const info = el('div', 'info');
+  info.appendChild(el('div', 'name', view.name));
+  const cat = (sc.categories.find(([id]) => id === view.category) || [])[1];
+  const meta = view.season ? sc.seasons[view.season] : cat;
+  if (meta) info.appendChild(el('div', 'meta', meta));
+  card.appendChild(info);
+
+  const row = el('div', 'row');
+  const apply = el('button', 'btn', 'Apply');
+  apply.setAttribute('aria-label', `Apply ${view.name}`);
+  apply.onclick = (e) => openSceneApplyMenu(e.currentTarget, { id: view.id });
+  row.appendChild(apply);
+  card.appendChild(row);
+  return card;
+}
+
+let scenesKey = '';
+function renderScenes() {
+  const sc = state.scenes;
+  const wrap = $('#scenes');
+  $('#scene-undo').hidden = !(sc && sc.undo);
+  if (!sc) { wrap.innerHTML = ''; scenesKey = ''; return; }
+  // Rebuild only when the shelf itself changed, so strip scroll and keyboard focus survive state pushes.
+  const key = JSON.stringify([sc.builtin, sc.user, sc.inSeason, sc.categories, sc.seasons]);
+  if (key === scenesKey) return;
+  scenesKey = key;
+  wrap.innerHTML = '';
+  const rows = [['In season', sc.inSeason], ['Yours', sc.user],
+    ...sc.categories.map(([id, label]) => [label, sc.builtin.filter((s) => s.category === id)])];
+  for (const [label, views] of rows) {
+    if (!views.length) continue;
+    const row = el('div', 'scene-row');
+    const head = el('h3', 'scene-row-label', label);
+    head.id = `scene-row-${wrap.children.length}`;
+    const strip = el('div', 'scene-strip');
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-labelledby', head.id);
+    // Tabbing onto a half-hidden card scrolls it to the strip's start (a snap point; "nearest" snaps back).
+    strip.addEventListener('focusin', (e) => {
+      const r = e.target.closest('.card').getBoundingClientRect(), s = strip.getBoundingClientRect();
+      if (r.left < s.left || r.right > s.right) strip.scrollLeft += r.left - s.left;
+    });
+    for (const v of views) strip.appendChild(sceneCard(v));
+    row.append(head, strip);
+    wrap.appendChild(row);
+  }
+}
+
+async function undoLastScene() {
+  const res = await api.undoScene();
+  if (!res || !res.ok) return;
+  state = res.state; render();
+  toast('Scene undone');
+}
+
+async function applySceneTo(target, displayId) {
+  const res = await api.applyScene(target, displayId);
+  if (!res) return;
+  if (res.state) { state = res.state; render(); }
+  if (res.ok) toast('Scene applied', 8000, { label: 'Undo', onClick: undoLastScene });
+  else if (res.error) toast(res.error, 4000);
+}
+
+// target: { id } for a shelf scene or { entry } for a gallery entry.
+function openSceneApplyMenu(anchor, target) {
+  const opts = state.displays.map((d) => ({
+    label: `${d.label} · ${d.resolution}`,
+    onClick: () => applySceneTo(target, d.id),
+  }));
+  if (state.displays.length > 1) {
+    opts.push({ label: 'All monitors', onClick: () => applySceneTo(target, 'all') });
+  }
+  showPopover(anchor, 'Apply to monitor', opts);
+  $('#apply-menu button')?.focus({ preventScroll: true });
+  // Escape or a pick leaves focus on nothing; give it back to the Apply button.
+  popoverOnClose = () => { if (document.activeElement === document.body) anchor.focus({ preventScroll: true }); };
 }
 
 function renderMonitors() {
@@ -213,7 +318,7 @@ function renderLibrary() {
   $('#library-empty').style.display = state.library.length ? 'none' : 'block';
   $('#library-empty').textContent = q && !items.length
     ? `No wallpapers match “${librarySearch.trim()}”.`
-    : 'Nothing here yet. Drop a file or add a YouTube link to get started.';
+    : 'Nothing here yet. Pick a scene above, or drop a file to get started.';
   if (q && !items.length) $('#library-empty').style.display = 'block';
 
   for (const item of items) {
@@ -1175,6 +1280,8 @@ $('#online-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') o
 $('#search-close').onclick = closeSearch;
 $('#search-modal').addEventListener('click', (e) => { if (e.target.id === 'search-modal') closeSearch(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#search-modal').hidden) closeSearch(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#apply-menu').hidden) closePopover(); });
+$('#scene-undo').onclick = undoLastScene;
 $('#search-grid').addEventListener('scroll', () => {
   const g = $('#search-grid');
   if (g.scrollTop + g.clientHeight >= g.scrollHeight - 320) loadSearchPage();

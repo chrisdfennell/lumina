@@ -23,6 +23,16 @@
   </header>
 
   <main class="content">
+    <!-- Scenes: finished looks (item + effects + widgets) -->
+    <section class="panel scenes">
+      <div class="panel-head">
+        <h2>Scenes</h2>
+        <span class="hint">Finished looks, one click per monitor</span>
+        <button class="btn scene-undo" id="scene-undo" hidden>Undo last scene</button>
+      </div>
+      <div id="scenes"></div>
+    </section>
+
     <!-- Import zone -->
     <section class="dropzone" id="dropzone">
       <div class="dz-inner">
@@ -141,7 +151,7 @@
       </div>
       <div class="library" id="library"></div>
       <div class="empty" id="library-empty">
-        Nothing here yet. Drop a file or add a YouTube link to get started.
+        Nothing here yet. Pick a scene above, or drop a file to get started.
       </div>
     </section>
 
