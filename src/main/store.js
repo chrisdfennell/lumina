@@ -4,6 +4,7 @@
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { normalizeStoredState } = require('./scene');
 
 const FILE = path.join(app.getPath('userData'), 'lumina-config.json');
 
@@ -15,6 +16,7 @@ const DEFAULTS = {
   effects: {}, // { [displayId]: { brightness, saturation, blur, speed } }
   widgets: {}, // { [displayId]: { clock, seconds, date, weather, weatherLocation, stats, position } }
   profiles: {}, // { [name]: { assignments, fits, effects, playlists, widgets } }
+  scenes: [], // user scenes: [{ id, name, item | itemId, look?, widgets? }]
   settings: {
     volume: 0, // muted by default
     autostart: false,
@@ -41,6 +43,7 @@ function load() {
     const raw = fs.readFileSync(FILE, 'utf8');
     cache = { ...DEFAULTS, ...JSON.parse(raw) };
     cache.settings = { ...DEFAULTS.settings, ...(cache.settings || {}) };
+    normalizeStoredState(cache);
   } catch {
     cache = JSON.parse(JSON.stringify(DEFAULTS));
   }
@@ -90,10 +93,16 @@ function setProfiles(profiles) {
   save();
 }
 
+function setScenes(scenes) {
+  load().scenes = scenes;
+  save();
+}
+
 /** Replace the entire config (used by import). */
 function replaceState(next) {
   cache = { ...JSON.parse(JSON.stringify(DEFAULTS)), ...next };
   cache.settings = { ...DEFAULTS.settings, ...(cache.settings || {}) };
+  normalizeStoredState(cache);
   save();
   return cache;
 }
@@ -109,4 +118,4 @@ function setSettings(partial) {
   save();
 }
 
-module.exports = { getState, setLibrary, setAssignments, setPlaylists, setFits, setEffects, setWidgets, setProfiles, setSettings, replaceState, FILE };
+module.exports = { getState, setLibrary, setAssignments, setPlaylists, setFits, setEffects, setWidgets, setProfiles, setScenes, setSettings, replaceState, FILE };

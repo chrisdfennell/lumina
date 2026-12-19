@@ -23,6 +23,20 @@
   </header>
 
   <main class="content">
+    <!-- Scenes: finished looks (item + effects + widgets) -->
+    <section class="panel scenes">
+      <div class="panel-head">
+        <h2>Scenes</h2>
+        <span class="hint">Finished looks, ready to apply</span>
+        <div class="scene-actions">
+          <button class="btn" id="scene-undo" hidden>Undo last scene</button>
+          <button class="btn" id="scene-save">Save this monitor’s look…</button>
+          <button class="btn" id="scene-import" title="Import .lumina scenes and presets">Import…</button>
+        </div>
+      </div>
+      <div id="scenes"></div>
+    </section>
+
     <!-- Import zone -->
     <section class="dropzone" id="dropzone">
       <div class="dz-inner">
@@ -72,6 +86,12 @@
             <button class="shader-card" data-shader="vortex"><span class="sc-name">Vortex</span></button>
             <button class="shader-card" data-shader="clouds"><span class="sc-name">Clouds</span></button>
             <button class="shader-card" data-shader="mesh"><span class="sc-name">Gradient</span></button>
+            <button class="shader-card" data-shader="ocean"><span class="sc-name">Ocean Dusk</span></button>
+            <button class="shader-card" data-shader="lavalamp"><span class="sc-name">Lava Lamp</span></button>
+            <button class="shader-card" data-shader="ink"><span class="sc-name">Ink</span></button>
+            <button class="shader-card" data-shader="topo"><span class="sc-name">Topo Map</span></button>
+            <button class="shader-card" data-shader="crt"><span class="sc-name">Terminal</span></button>
+            <button class="shader-card" data-shader="pines"><span class="sc-name">Northern Pines</span></button>
             <button class="shader-card custom-shader" id="btn-custom-shader"><span class="sc-name">＋ Custom GLSL</span></button>
           </div>
           <span class="shader-label" style="margin-top:14px">Animations</span>
@@ -81,6 +101,10 @@
             <button class="shader-card" data-canvas="bokeh"><span class="sc-name">Bokeh</span></button>
             <button class="shader-card" data-canvas="fireworks"><span class="sc-name">Fireworks</span></button>
             <button class="shader-card" data-canvas="rainglass"><span class="sc-name">Rain on Glass</span></button>
+            <button class="shader-card" data-canvas="fireplace"><span class="sc-name">Fireplace</span></button>
+            <button class="shader-card" data-canvas="stringlights"><span class="sc-name">String Lights</span></button>
+            <button class="shader-card" data-canvas="hexgrid"><span class="sc-name">Hex Grid</span></button>
+            <button class="shader-card" data-canvas="circuit"><span class="sc-name">Circuit</span></button>
             <button class="shader-card" data-canvas="gameoflife"><span class="sc-name">Game of Life</span></button>
             <button class="shader-card" data-canvas="dvd"><span class="sc-name">Bouncing Logo</span></button>
             <button class="shader-card viz" id="btn-viz"><span class="sc-name">♫ Audio Visualizer</span></button>
@@ -131,7 +155,7 @@
       </div>
       <div class="library" id="library"></div>
       <div class="empty" id="library-empty">
-        Nothing here yet. Drop a file or add a YouTube link to get started.
+        Nothing here yet. Pick a scene above, or drop a file to get started.
       </div>
     </section>
 
@@ -280,6 +304,10 @@
         <div class="modal-head-actions">
           <button class="winbtn" id="gallery-close" title="Close">&#x2715;</button>
         </div>
+      </div>
+      <div class="gallery-toolbar" id="gallery-toolbar" hidden>
+        <div id="gallery-chips" class="gallery-chips" role="group" aria-label="Filter the gallery"></div>
+        <input type="text" id="gallery-search" class="lib-search" placeholder="Search the gallery" aria-label="Search the gallery" spellcheck="false" />
       </div>
       <div id="gallery-grid" class="gallery-grid"></div>
       <div id="gallery-status" class="search-status"></div>

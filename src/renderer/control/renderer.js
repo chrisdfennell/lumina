@@ -23,13 +23,23 @@ const FIT_OPTIONS = [
   { value: 'none', label: 'Center', hint: 'Native size, centered' },
 ];
 
-function toast(msg, ms = 2200) {
+// action = { label, onClick } adds a button (e.g. Undo) and lets the toast take clicks.
+function toast(msg, ms = 2200, action) {
   let t = $('.toast');
-  if (!t) { t = el('div', 'toast'); document.body.appendChild(t); }
+  if (!t) { t = el('div', 'toast'); t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.textContent = msg;
+  t.classList.toggle('has-action', !!action);
+  if (action) {
+    const b = el('button', 'toast-action', action.label);
+    b.onclick = () => { hide(); action.onClick(); };
+    t.appendChild(b);
+  }
+  // A hidden toast is inert, so its action can't be reached with Tab.
+  const hide = () => { t.classList.remove('show'); t.inert = true; };
+  t.inert = false;
   t.classList.add('show');
   clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.remove('show'), ms);
+  t._timer = setTimeout(hide, ms);
 }
 
 // Grab a representative frame from a video file for use as a thumbnail.
@@ -72,6 +82,7 @@ function thumbFor(item) {
 
 // ---------- rendering ----------
 function render() {
+  renderScenes();
   renderMonitors();
   renderLibrary();
   renderSettings();
@@ -90,6 +101,252 @@ function renderProfiles() {
   const has = !!sel.value;
   $('#profile-load').disabled = !has;
   $('#profile-delete').disabled = !has;
+}
+
+// ---------- scenes ----------
+// Stable hue from a name, for user scenes that have no still.
+const nameHue = (s) => [...(s || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+
+// rowCategory: the category row this card sits in, whose label the meta line would repeat.
+function sceneCard(view, rowCategory) {
+  const sc = state.scenes;
+  const card = el('div', 'card scene-card');
+  const thumb = el('div', 'thumb');
+  if (view.preview) {
+    const img = el('img');
+    img.loading = 'lazy'; img.alt = ''; img.src = view.preview; // the name sits right below
+    thumb.appendChild(img);
+  } else {
+    thumb.classList.add('tint');
+    thumb.style.setProperty('--hue', nameHue(view.name));
+    thumb.appendChild(el('span', 'tint-name', view.name)).setAttribute('aria-hidden', 'true');
+  }
+  card.appendChild(thumb);
+
+  const info = el('div', 'info');
+  info.appendChild(el('div', 'name', view.name));
+  const cat = (sc.categories.find(([id]) => id === view.category) || [])[1];
+  const meta = view.season ? sc.seasons[view.season] : view.category !== rowCategory && cat;
+  if (meta) info.appendChild(el('div', 'meta', meta));
+  card.appendChild(info);
+
+  const row = el('div', 'row');
+  const apply = el('button', 'btn', 'Apply');
+  apply.setAttribute('aria-label', `Apply ${view.name}`);
+  apply.onclick = (e) => openSceneApplyMenu(e.currentTarget, { id: view.id });
+  row.appendChild(apply);
+  if (view.kind === 'user') {
+    card.dataset.id = view.id;
+    const more = el('button', 'btn scene-more', 'More');
+    more.setAttribute('aria-label', `More for ${view.name}`);
+    more.onclick = (e) => openSceneMoreMenu(e.currentTarget, card, view);
+    row.appendChild(more);
+  }
+  card.appendChild(row);
+  return card;
+}
+
+// ---------- your own scenes ----------
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function importToast(res) {
+  const parts = [];
+  if (res.added) parts.push(plural(res.added, 'preset'));
+  if (res.scenesAdded) parts.push(plural(res.scenesAdded, 'scene'));
+  toast(`Imported ${parts.join(' and ')}`);
+}
+async function importScenesAndPresets() {
+  const res = await api.importItem();
+  if (res && res.ok) { state = res.state; render(); importToast(res); }
+  else if (res && res.error) toast(res.error, 4000);
+}
+
+// After a rebuild the card's old buttons are gone; focus the new ones.
+const focusSceneMore = (id) =>
+  [...document.querySelectorAll('#scenes .scene-card')].find((c) => c.dataset.id === id)
+    ?.querySelector('.scene-more')?.focus({ preventScroll: true });
+
+// Popover focus goes back to the button that opened it when Escape or a pick leaves it on nothing.
+function returnFocusTo(anchor) {
+  popoverOnClose = () => { if (document.activeElement === document.body) anchor.focus({ preventScroll: true }); };
+}
+
+// Save: pick the monitor (when there is more than one), then name the scene.
+function openSceneSave(anchor) {
+  const ds = state.displays;
+  if (ds.length === 1) return openSceneSaveName(anchor, ds[0]);
+  showPopover(anchor, 'Save the look of', ds.map((d) => ({
+    label: `${d.label} · ${d.resolution}`, onClick: () => openSceneSaveName(anchor, d),
+  })));
+  $('#apply-menu button')?.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+function openSceneSaveName(anchor, d) {
+  showPopover(anchor, `New scene · ${d.label}`, []);
+  const form = el('form', 'po-form');
+  const input = el('input', 'po-input');
+  input.placeholder = 'Name this scene'; input.maxLength = 60; input.spellcheck = false;
+  input.setAttribute('aria-label', 'Scene name');
+  form.append(input, el('button', 'btn', 'Save scene'));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    closePopover();
+    let res;
+    try { res = await api.saveScene(d.id, input.value); } catch { toast('Couldn’t save the scene.', 4000); return; }
+    if (res && res.state) { state = res.state; render(); }
+    if (res && res.ok) toast('Scene saved');
+    else if (res && res.error) toast(res.error, 4000);
+  };
+  $('#apply-menu').appendChild(form);
+  positionPopover(anchor);
+  input.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+
+function openSceneMoreMenu(anchor, card, view) {
+  showPopover(anchor, view.name, [
+    { label: 'Rename', onClick: () => renameSceneInline(card, view) },
+    { label: 'Export…', onClick: () => exportUserScene(view) },
+    { label: 'Delete', onClick: () => confirmSceneDelete(anchor, view) },
+  ]);
+  $('#apply-menu button')?.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+
+function renameSceneInline(card, view) {
+  const name = card.querySelector('.info .name');
+  const input = el('input', 'scene-rename');
+  input.value = view.name; input.maxLength = 60; input.spellcheck = false;
+  input.setAttribute('aria-label', `Rename ${view.name}`);
+  name.replaceWith(input);
+  input.focus({ preventScroll: true }); input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const next = input.value.trim();
+    if (!save || !next || next === view.name) {
+      input.replaceWith(name);
+      card.querySelector('.scene-more').focus({ preventScroll: true });
+      return;
+    }
+    let res;
+    try { res = await api.renameScene(view.id, next); } catch { res = { ok: false, error: 'Couldn’t rename the scene.' }; }
+    if (res && res.state) { state = res.state; render(); }
+    if (input.isConnected) input.replaceWith(name); // render() left the shelf as it was
+    focusSceneMore(view.id);
+    if (res && !res.ok && res.error) toast(res.error, 4000);
+  };
+  input.onkeydown = (e) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault(); // the key must not reach the More button that gets focus next
+    finish(e.key === 'Enter');
+  };
+  input.onblur = () => finish(true);
+}
+
+async function exportUserScene(view) {
+  let res;
+  try { res = await api.exportScene(view.id); } catch { toast('Couldn’t export the scene.', 4000); return; }
+  if (res && res.ok) toast('Scene exported');
+  else if (res && res.error) toast(res.error, 6000);
+}
+
+function confirmSceneDelete(anchor, view) {
+  showPopover(anchor, `Delete “${view.name}”?`, [
+    { label: 'Delete', onClick: () => deleteUserScene(view) },
+    { label: 'Cancel', onClick: () => {} },
+  ]);
+  const p = $('#apply-menu');
+  p.firstChild.className = 'po-msg'; // a question in sentence case, not a section label
+  const [del, cancel] = p.querySelectorAll('button');
+  del.classList.add('po-danger');
+  cancel.focus({ preventScroll: true });
+  returnFocusTo(anchor);
+}
+
+async function deleteUserScene(view) {
+  let res;
+  try { res = await api.deleteScene(view.id); } catch { toast('Couldn’t delete the scene.', 4000); return; }
+  if (res && res.state) { state = res.state; render(); }
+  if (res && res.ok) toast(`Deleted “${view.name}”`);
+  else if (res && res.error) toast(res.error, 4000);
+}
+
+let scenesKey = '';
+// Decided once per session at the first render: unfolded for a new user (empty library), folded otherwise,
+// so a first Apply (which adds a library item) doesn't fold the shelf under the user's focus.
+let scenesExpanded = null;
+function renderScenes() {
+  const sc = state.scenes;
+  const wrap = $('#scenes');
+  $('#scene-undo').hidden = !(sc && sc.undo);
+  if (!sc) { wrap.innerHTML = ''; scenesKey = ''; return; }
+  // Rebuild only when the shelf itself changed, so strip scroll and keyboard focus survive state pushes.
+  if (scenesExpanded === null) scenesExpanded = state.library.length === 0;
+  const showAll = scenesExpanded;
+  const key = JSON.stringify([sc.builtin, sc.user, sc.inSeason, sc.categories, sc.seasons, showAll]);
+  if (key === scenesKey) return;
+  scenesKey = key;
+  wrap.innerHTML = '';
+  const rows = [['In season', sc.inSeason], ['Yours', sc.user],
+    ...(showAll ? sc.categories.map(([id, label]) => [label, sc.builtin.filter((s) => s.category === id), id]) : [])];
+  for (const [label, views, category] of rows) {
+    if (!views.length) continue;
+    const row = el('div', 'scene-row');
+    const head = el('h3', 'scene-row-label', label);
+    head.id = `scene-row-${wrap.children.length}`;
+    const strip = el('div', 'scene-strip');
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-labelledby', head.id);
+    // Tabbing onto a half-hidden card scrolls it to the strip's start (a snap point; "nearest" snaps back).
+    strip.addEventListener('focusin', (e) => {
+      const r = e.target.closest('.card').getBoundingClientRect(), s = strip.getBoundingClientRect();
+      if (r.left < s.left || r.right > s.right) strip.scrollLeft += r.left - s.left;
+    });
+    for (const v of views) strip.appendChild(sceneCard(v, category));
+    row.append(head, strip);
+    wrap.appendChild(row);
+  }
+  const toggle = el('button', 'scene-toggle', showAll ? 'Show fewer scenes' : 'Show all scenes');
+  toggle.setAttribute('aria-expanded', String(showAll));
+  toggle.onclick = () => {
+    scenesExpanded = !scenesExpanded;
+    renderScenes();
+    $('#scenes .scene-toggle').focus({ preventScroll: true });
+  };
+  wrap.appendChild(toggle);
+}
+
+async function undoLastScene() {
+  let res;
+  try { res = await api.undoScene(); } catch { toast('Couldn’t undo the scene.', 4000); return; }
+  if (!res || !res.ok) { toast('Nothing to undo'); return; }
+  state = res.state; render();
+  toast('Scene undone');
+}
+
+async function applySceneTo(target, displayId) {
+  let res;
+  try { res = await api.applyScene(target, displayId); } catch { toast('Couldn’t apply that scene.', 4000); return; }
+  if (!res) return;
+  if (res.state) { state = res.state; render(); }
+  if (res.ok) toast('Scene applied', 8000, { label: 'Undo', onClick: undoLastScene });
+  else if (res.error) toast(res.error, 4000);
+}
+
+// target: { id } for a shelf scene or { entry } for a gallery entry.
+function openSceneApplyMenu(anchor, target) {
+  if (state.displays.length === 1) return applySceneTo(target, state.displays[0].id);
+  const opts = state.displays.map((d) => ({
+    label: `${d.label} · ${d.resolution}`,
+    onClick: () => applySceneTo(target, d.id),
+  }));
+  if (state.displays.length > 1) {
+    opts.push({ label: 'All monitors', onClick: () => applySceneTo(target, 'all') });
+  }
+  showPopover(anchor, 'Apply to monitor', opts);
+  $('#apply-menu button')?.focus({ preventScroll: true });
+  returnFocusTo(anchor);
 }
 
 function renderMonitors() {
@@ -213,7 +470,7 @@ function renderLibrary() {
   $('#library-empty').style.display = state.library.length ? 'none' : 'block';
   $('#library-empty').textContent = q && !items.length
     ? `No wallpapers match “${librarySearch.trim()}”.`
-    : 'Nothing here yet. Drop a file or add a YouTube link to get started.';
+    : 'Nothing here yet. Pick a scene above, or drop a file to get started.';
   if (q && !items.length) $('#library-empty').style.display = 'block';
 
   for (const item of items) {
@@ -808,6 +1065,7 @@ async function addWeb() {
 
 // Per-preset configurable options. Shaders share a Speed option; canvas
 // animations have their own (e.g. the bouncing logo's text).
+const SHADER_SPEED = [{ key: 'speed', label: 'Speed', type: 'range', min: 25, max: 300, step: 5, def: 100, unit: '%' }];
 const BUILTIN_OPTS = {
   dvd: [
     { key: 'text', label: 'Logo text', type: 'text', def: 'LUMINA' },
@@ -829,8 +1087,27 @@ const BUILTIN_OPTS = {
     { key: 'speed', label: 'Speed', type: 'range', min: 1, max: 12, step: 1, def: 5 },
   ],
   rainglass: [{ key: 'intensity', label: 'Intensity', type: 'range', min: 1, max: 10, step: 1, def: 5 }],
+  fireplace: [
+    { key: 'intensity', label: 'Intensity', type: 'range', min: 1, max: 10, step: 1, def: 6 },
+    { key: 'hue', label: 'Color', type: 'hue', def: 22 },
+  ],
+  stringlights: [
+    { key: 'count', label: 'Bulbs per strand', type: 'range', min: 12, max: 40, step: 2, def: 24 },
+    { key: 'palette', label: 'Palette', type: 'select', opts: [['classic', 'Classic'], ['warm', 'Warm white'], ['candy', 'Candy cane'], ['ice', 'Ice']], def: 'classic' },
+  ],
+  hexgrid: [
+    { key: 'cell', label: 'Cell size', type: 'range', min: 18, max: 60, step: 1, def: 34 },
+    { key: 'hue', label: 'Color', type: 'hue', def: 190 },
+  ],
+  circuit: [
+    { key: 'density', label: 'Density', type: 'range', min: 1, max: 10, step: 1, def: 5 },
+    { key: 'hue', label: 'Color', type: 'hue', def: 150 },
+  ],
+  lavalamp: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 20 }],
+  ink: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 330 }],
+  topo: [...SHADER_SPEED, { key: 'hue', label: 'Color', type: 'hue', def: 35 }],
+  crt: [...SHADER_SPEED, { key: 'tint', label: 'Color', type: 'select', opts: [['green', 'Green'], ['amber', 'Amber'], ['white', 'White']], def: 'green' }],
 };
-const SHADER_SPEED = [{ key: 'speed', label: 'Speed', type: 'range', min: 25, max: 300, step: 5, def: 100, unit: '%' }];
 const builtinOpts = (kind, preset) => BUILTIN_OPTS[preset] || (kind === 'shader' ? SHADER_SPEED : []);
 
 // preset -> display title, harvested from the gallery cards at load.
@@ -1155,6 +1432,10 @@ $('#online-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') o
 $('#search-close').onclick = closeSearch;
 $('#search-modal').addEventListener('click', (e) => { if (e.target.id === 'search-modal') closeSearch(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#search-modal').hidden) closeSearch(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#apply-menu').hidden) closePopover(); });
+$('#scene-undo').onclick = undoLastScene;
+$('#scene-save').onclick = (e) => openSceneSave(e.currentTarget);
+$('#scene-import').onclick = importScenesAndPresets;
 $('#search-grid').addEventListener('scroll', () => {
   const g = $('#search-grid');
   if (g.scrollTop + g.clientHeight >= g.scrollHeight - 320) loadSearchPage();
@@ -1187,50 +1468,113 @@ $('#btn-folder').onclick = async () => {
 $('#btn-albumart').onclick = async () => { state = await api.addAlbumArt(); render(); toast('Now Playing wallpaper added'); };
 
 $('#library-search').addEventListener('input', (e) => { librarySearch = e.target.value; renderLibrary(); });
-$('#library-import').onclick = async () => {
-  const res = await api.importItem();
-  if (res && res.ok) { state = res.state; render(); toast(`Imported ${res.added} preset${res.added === 1 ? '' : 's'}`); }
-  else if (res && res.error) toast(res.error, 4000);
-};
+$('#library-import').onclick = importScenesAndPresets;
 
 // ---------- Community gallery ----------
-function closeGallery() { $('#gallery-modal').hidden = true; $('#gallery-grid').innerHTML = ''; }
+let gallery = null; // the last gallery:fetch result: { entries, categories }
+let galleryFilter = 'all';
+let galleryRequest = 0; // a fetch that resolves after close or reopen is dropped
+function closeGallery() { $('#gallery-modal').hidden = true; $('#gallery-grid').innerHTML = ''; gallery = null; galleryRequest++; }
+
+const GALLERY_FILTERS = { all: () => true, season: (e) => e.inSeason, video: (e) => e.item.type === 'youtube' };
+const galleryMatch = (id) => GALLERY_FILTERS[id] || ((e) => e.category === id);
 
 async function openGallery() {
   $('#gallery-modal').hidden = false;
   $('#gallery-grid').innerHTML = '';
+  $('#gallery-toolbar').hidden = true;
+  $('#gallery-search').value = '';
+  galleryFilter = 'all';
+  gallery = null;
   $('#gallery-status').textContent = 'Loading gallery…';
+  const req = ++galleryRequest;
   const res = await api.fetchGallery();
+  if (req !== galleryRequest) return;
   if (!res || !res.ok) { $('#gallery-status').textContent = (res && res.error) || 'Gallery unavailable.'; return; }
   if (!res.entries.length) { $('#gallery-status').textContent = 'The gallery is empty so far — share a preset via pull request!'; return; }
-  $('#gallery-status').textContent = '';
-  const grid = $('#gallery-grid');
-  for (const entry of res.entries) {
-    const card = el('div', 'gallery-card');
-    const prev = el('div', 'gallery-preview');
-    if (entry.preview) {
-      const img = el('img'); img.src = entry.preview; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
-      prev.appendChild(img);
-    } else {
-      prev.appendChild(el('span', 'ph', entry.item.shaderCode || entry.item.shaderPreset ? '✨' : entry.item.canvasPreset ? '🎆' : '🌐'));
-    }
-    card.appendChild(prev);
-    const info = el('div', 'gallery-info');
-    info.appendChild(el('div', 'name', entry.name));
-    if (entry.author) info.appendChild(el('div', 'gallery-author', 'by ' + entry.author));
-    if (entry.description) info.appendChild(el('div', 'gallery-desc', entry.description));
-    const install = el('button', 'btn primary', 'Add to library');
-    install.onclick = async () => {
-      install.disabled = true;
-      const r = await api.installGalleryItem(entry.item);
-      if (r && r.ok) { state = r.state; render(); toast(`Added “${entry.name}”`); }
-      else { install.disabled = false; if (r && r.error) toast(r.error, 4000); }
+  gallery = res;
+  // Like the scene shelf, a filter with nothing in it isn't offered.
+  const chips = [['all', 'All'], ['season', 'In season'], ...(res.categories || []), ['video', 'Video loops']]
+    .filter(([id]) => id === 'all' || res.entries.some(galleryMatch(id)));
+  const wrap = $('#gallery-chips');
+  wrap.innerHTML = '';
+  wrap.hidden = chips.length === 1;
+  for (const [id, label] of chips) {
+    const chip = el('button', 'gallery-chip', label);
+    chip.setAttribute('aria-pressed', String(id === galleryFilter));
+    chip.onclick = () => {
+      galleryFilter = id;
+      for (const c of wrap.children) c.setAttribute('aria-pressed', String(c === chip));
+      renderGallery();
     };
-    info.appendChild(install);
-    card.appendChild(info);
-    grid.appendChild(card);
+    wrap.appendChild(chip);
   }
+  $('#gallery-toolbar').hidden = false;
+  renderGallery();
 }
+
+function renderGallery() {
+  if (!gallery) return;
+  const q = $('#gallery-search').value.trim().toLowerCase();
+  const match = galleryMatch(galleryFilter);
+  const shown = gallery.entries.filter((e) => match(e)
+    && (!q || [e.name, e.description, e.author].some((t) => t.toLowerCase().includes(q))));
+  const grid = $('#gallery-grid');
+  grid.innerHTML = '';
+  grid.scrollTop = 0;
+  $('#gallery-status').textContent = shown.length ? '' : 'No entries match.';
+  for (const entry of shown) grid.appendChild(galleryCard(entry));
+}
+
+// Every string here comes from the remote index: textContent only (el()).
+function galleryCard(entry) {
+  const card = el('div', 'gallery-card');
+  const prev = el('div', 'gallery-preview');
+  const src = entry.preview || entry.item.thumb; // a video loop without a still shows its YouTube thumbnail
+  if (src) {
+    const img = el('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+    prev.appendChild(img);
+  } else { // no still: a flat panel tinted from the name, like a user scene's card
+    prev.classList.add('tint');
+    prev.style.setProperty('--hue', nameHue(entry.name));
+    prev.appendChild(el('span', 'tint-name', entry.name)).setAttribute('aria-hidden', 'true');
+  }
+  card.appendChild(prev);
+  const info = el('div', 'gallery-info');
+  info.appendChild(el('div', 'name', entry.name));
+  if (entry.author) info.appendChild(el('div', 'gallery-author', 'by ' + entry.author));
+  const cat = (gallery.categories || []).find(([id]) => id === entry.category);
+  const meta = [cat && cat[1], entry.season && state.scenes?.seasons?.[entry.season]].filter(Boolean).join(' · ');
+  if (meta) info.appendChild(el('div', 'gallery-meta', meta));
+  if (entry.description) info.appendChild(el('div', 'gallery-desc', entry.description));
+  if (entry.credit) {
+    const c = entry.credit;
+    const who = [c.name, c.license].filter(Boolean).join(', ') || 'source';
+    const credit = el('button', 'gallery-credit', `${entry.item.type === 'youtube' ? 'Video' : 'Credit'}: ${who}`);
+    credit.title = c.url; // https only (parseGalleryEntry)
+    credit.onclick = () => api.openExternal(c.url);
+    info.appendChild(credit);
+  }
+  const actions = el('div', 'gallery-actions');
+  const install = el('button', 'btn primary', 'Add to library');
+  install.onclick = async () => {
+    install.disabled = true;
+    const r = await api.installGalleryItem(entry.item);
+    if (r && r.ok) { state = r.state; render(); toast(`Added “${entry.name}”`); }
+    else { install.disabled = false; if (r && r.error) toast(r.error, 4000); }
+  };
+  actions.appendChild(install);
+  if (entry.scene) {
+    const apply = el('button', 'btn', 'Apply');
+    apply.setAttribute('aria-label', `Apply ${entry.name}`);
+    apply.onclick = (e) => openSceneApplyMenu(e.currentTarget, { entry: entry.raw });
+    actions.appendChild(apply);
+  }
+  info.appendChild(actions);
+  card.appendChild(info);
+  return card;
+}
+$('#gallery-search').addEventListener('input', renderGallery);
 $('#library-gallery').onclick = openGallery;
 $('#gallery-close').onclick = closeGallery;
 

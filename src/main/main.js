@@ -12,6 +12,9 @@ const { isFullscreenAppRunning, foregroundProcessName } = require('./foreground'
 const store = require('./store');
 const { parseYouTubeId, classifyFile, MEDIA_FILTERS } = require('./media');
 const youtube = require('./youtube');
+const { normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem, planApply, restoreUndo, parseGalleryEntry, galleryEntries,
+  inSeason, findIdenticalItem, localPathInUse, SCENE_CATEGORIES, SEASON_LABELS, sceneFromMonitor, parseLuminaFile, sceneFile } = require('./scene');
+const { BUILTIN_SCENES } = require('./scenes');
 const { initAutoUpdate, checkForUpdatesNow } = require('./updater');
 
 const ASSETS = path.join(__dirname, '..', '..', 'assets');
@@ -31,61 +34,12 @@ function currentTransition(settings) {
   return TRANSITION_STYLES.includes(settings.transitionStyle) ? settings.transitionStyle : 'fade';
 }
 
-// Per-monitor visual effects. Percent values are 100 = unchanged; blur is px.
-const OVERLAY_TYPES = ['none', 'rain', 'snow', 'fireflies', 'matrix', 'leaves', 'sakura', 'embers', 'stars'];
-const GRADE_PRESETS = ['none', 'warm', 'cool', 'noir', 'vintage', 'vibrant'];
-const DEFAULT_EFFECTS = { brightness: 100, saturation: 100, blur: 0, speed: 100, parallax: 0, audioReactive: 0, overlay: 'none', overlayIntensity: 50, vignette: 0, grain: 0, grade: 'none', kenBurns: 0 };
-const clamp = (v, lo, hi, dflt) =>
-  (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : dflt);
-function normalizeEffects(e) {
-  e = e || {};
-  return {
-    brightness: clamp(e.brightness, 0, 200, 100),
-    saturation: clamp(e.saturation, 0, 200, 100),
-    blur: clamp(e.blur, 0, 40, 0),
-    speed: clamp(e.speed, 25, 200, 100),
-    parallax: clamp(e.parallax, 0, 100, 0),
-    audioReactive: clamp(e.audioReactive, 0, 100, 0),
-    overlay: OVERLAY_TYPES.includes(e.overlay) ? e.overlay : 'none',
-    overlayIntensity: clamp(e.overlayIntensity, 0, 100, 50),
-    vignette: clamp(e.vignette, 0, 100, 0),
-    grain: clamp(e.grain, 0, 100, 0),
-    grade: GRADE_PRESETS.includes(e.grade) ? e.grade : 'none',
-    kenBurns: clamp(e.kenBurns, 0, 100, 0),
-  };
-}
+// Per-monitor visual effects and info widgets: normalizers live in ./scene.
 const effectsKey = (e) => {
   const n = normalizeEffects(e);
   return `${n.brightness},${n.saturation},${n.blur},${n.speed},${n.parallax},${n.audioReactive},${n.overlay},${n.overlayIntensity},${n.vignette},${n.grain},${n.grade},${n.kenBurns}`;
 };
 
-// Per-monitor info widgets (clock / date / weather / system stats / …).
-const WIDGET_POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'custom'];
-function normalizeWidgets(w) {
-  w = w || {};
-  return {
-    clock: !!w.clock,
-    seconds: !!w.seconds,
-    date: !!w.date,
-    weather: !!w.weather,
-    weatherLocation: typeof w.weatherLocation === 'string' ? w.weatherLocation.slice(0, 60) : '',
-    stats: !!w.stats,
-    graphs: !!w.graphs,
-    nowplaying: !!w.nowplaying,
-    battery: !!w.battery,
-    net: !!w.net,
-    countdown: !!w.countdown,
-    countdownLabel: typeof w.countdownLabel === 'string' ? w.countdownLabel.slice(0, 30) : '',
-    // "YYYY-MM-DDTHH:MM" from the datetime-local input; invalid → empty.
-    countdownTo: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(w.countdownTo || '') ? String(w.countdownTo).slice(0, 19) : '',
-    position: WIDGET_POSITIONS.includes(w.position) ? w.position : 'top-left',
-    posX: clamp(w.posX, 0, 95, 4),   // % from left, custom position only
-    posY: clamp(w.posY, 0, 95, 6),   // % from top
-    size: clamp(w.size, 50, 200, 100),      // % scale
-    opacity: clamp(w.opacity, 30, 100, 100),
-    color: /^#[0-9a-f]{6}$/i.test(w.color || '') ? w.color : '#ffffff',
-  };
-}
 const widgetsActive = (w) => w.clock || w.date || w.weather || w.stats || w.graphs || w.nowplaying || w.battery || w.net || w.countdown;
 
 // Critical for live wallpapers. Two separate problems are solved here:
@@ -99,15 +53,11 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // to a separate surface that doesn't present in the reparented wallpaper window.
 app.commandLine.appendSwitch('disable-site-isolation-trials');
 //
-// 2) THE key fix. Chromium presents window content via DirectComposition (a DWM
-//    visual attached to the window's HWND). Once the window is SetParent()'d into
-//    the desktop's WorkerW, that DComp visual is never composited onto the
-//    desktop — the window sits in the correct layer (with GPU on it even shows an
-//    opaque white backbuffer over the wallpaper) but the actual rendered content
-//    never appears. Disabling Direct Composition forces the legacy swap-chain
-//    present path, which DOES paint into a reparented child window. GPU
-//    rasterization and video decode are kept, so playback stays smooth.
-app.commandLine.appendSwitch('disable-direct-composition');
+// 2) Keep Direct Composition ON. Electron 31 needed --disable-direct-composition
+//    to paint inside the WorkerW; on Electron 42 that switch does the opposite:
+//    Chromium creates no "Intermediate D3D Window" for the re-parented window, its
+//    render widget stays hidden and the static wallpaper shows (guarded by
+//    test/chromium-switches.test.js).
 //
 // 3) Multi-monitor DPI. We size/position the reparented wallpaper windows with
 //    raw Win32 SetWindowPos in PHYSICAL pixels (see wallpaper.js / physicalLayout).
@@ -140,6 +90,10 @@ let isQuitting = false;
 /** @type {Map<string, BrowserWindow>} displayId -> wallpaper window */
 const wallpaperWindows = new Map();
 let reconcileTimer = null;
+
+// Undo for the last scene apply; any other wallpaper/playlist/profile change drops it.
+let lastSceneUndo = null;
+const clearSceneUndo = () => { lastSceneUndo = null; };
 
 // Auto-pause state (fullscreen apps / battery).
 let autoPaused = false;
@@ -1518,6 +1472,24 @@ function buildState() {
     version: app.getVersion(),
     displays: describeDisplays(),
     profiles: Object.keys(store.getState().profiles || {}).sort(),
+    scenes: buildScenesState(),
+  };
+}
+
+function buildScenesState() {
+  const view = (s, kind) => ({
+    id: s.id, name: s.name, category: s.category || null, season: s.season || null,
+    preview: kind === 'builtin' ? pathToFileURL(path.join(ASSETS, 'scenes', `${s.id}.webp`)).href : null,
+    kind, portable: !!s.item,
+  });
+  const builtin = BUILTIN_SCENES.map((s) => view(s, 'builtin'));
+  const user = (store.getState().scenes || []).map((s) => view(s, 'user'));
+  return {
+    builtin, user,
+    inSeason: inSeason([...builtin, ...user], new Date()),
+    undo: !!lastSceneUndo,
+    categories: Object.entries(SCENE_CATEGORIES),
+    seasons: SEASON_LABELS,
   };
 }
 
@@ -1532,10 +1504,10 @@ function broadcastState() {
 function startYouTubeDownload(itemId, videoId) {
   const getItem = () => store.getState().library.find((i) => i.id === itemId);
 
-  // Best-effort: replace the placeholder name with the real video title.
+  // Best-effort: replace the placeholder name with the real video title (a gallery name is kept).
   youtube.fetchTitle(videoId).then((title) => {
     const it = getItem();
-    if (it && title) {
+    if (it && title && it.name === `YouTube · ${videoId}`) {
       it.name = title;
       store.setLibrary(store.getState().library);
       broadcastState();
@@ -1563,6 +1535,13 @@ function startYouTubeDownload(itemId, videoId) {
       delete it.error;
       store.setLibrary(store.getState().library);
       reconcile(); // in case it's already assigned to a monitor
+      // Windows already showing it (assigned while downloading) swap the embed for the file.
+      const st = store.getState();
+      for (const [displayId, win] of wallpaperWindows) {
+        if (!win.isDestroyed() && win._itemId === itemId) {
+          sendMediaTo(win, getItem(), normalizeFit(st.fits[displayId]), normalizeEffects(st.effects[displayId]));
+        }
+      }
       broadcastState();
     })
     .catch((err) => {
@@ -1574,6 +1553,11 @@ function startYouTubeDownload(itemId, videoId) {
       broadcastState();
     });
 }
+
+// YouTube refuses the embed from the file:// wallpaper page, so a youtube item plays from its yt-dlp download:
+// mark a new one downloading before it's stored, then startYouTubeDownload once it is.
+const needsYouTubeDownload = (item) => !!item && item.type === 'youtube' && !item.localPath && item.status !== 'downloading';
+const markDownloading = (item) => { item.status = 'downloading'; item.progress = 0; delete item.error; return item; };
 
 /** Add (or re-trigger) a YouTube library item and start its download. */
 function addYouTubeUrl(url) {
@@ -1670,6 +1654,7 @@ function cycleWallpapers() {
     state.assignments[d.id] = ready[(idx + 1) % ready.length].id;
   }
   store.setAssignments(state.assignments);
+  clearSceneUndo();
   reconcile();
   broadcastState();
 }
@@ -1679,6 +1664,7 @@ function applyProfile(name) {
   const s = store.getState();
   const p = s.profiles[name];
   if (!p) return;
+  clearSceneUndo();
   const clone = (o) => JSON.parse(JSON.stringify(o || {}));
   store.setAssignments(clone(p.assignments));
   store.setFits(clone(p.fits));
@@ -1690,6 +1676,7 @@ function applyProfile(name) {
 }
 
 function setDisplayItem(displayId, itemId) {
+  clearSceneUndo();
   const s = store.getState();
   delete s.playlists[displayId];
   if (itemId) s.assignments[displayId] = itemId;
@@ -1878,10 +1865,13 @@ function registerIpc() {
       aurora: 'Aurora', plasma: 'Plasma', starfield: 'Starfield', warp: 'Warp',
       nebula: 'Nebula', fire: 'Fire', tunnel: 'Tunnel', caustics: 'Caustics',
       synthwave: 'Synthwave', vortex: 'Vortex', sunset: 'Sunset', clouds: 'Clouds', mesh: 'Gradient',
+      ocean: 'Ocean Dusk', lavalamp: 'Lava Lamp', ink: 'Ink',
+      topo: 'Topo Map', crt: 'Terminal', pines: 'Northern Pines',
     },
     canvas: {
       constellation: 'Constellation', flowfield: 'Flow Field', bokeh: 'Bokeh',
       dvd: 'Bouncing Logo', gameoflife: 'Game of Life', fireworks: 'Fireworks', rainglass: 'Rain on Glass',
+      fireplace: 'Fireplace', stringlights: 'String Lights', hexgrid: 'Hex Grid', circuit: 'Circuit',
     },
   };
   ipcMain.handle('media:addBuiltin', (_e, { kind, preset, options }) => {
@@ -2038,48 +2028,6 @@ function registerIpc() {
     }
   });
 
-  // ---- Shareable wallpaper presets (.lumina files) ----
-  // Only portable items export: shaders, animations, custom GLSL, visualizer,
-  // online sources, YouTube links, and remote images. Local files are skipped.
-  const exportableItem = (item) => {
-    const name = item.name;
-    if (item.type === 'web') {
-      const o = { type: 'web', name, options: item.options || {} };
-      if (item.shaderPreset) o.shaderPreset = item.shaderPreset;
-      if (item.canvasPreset) o.canvasPreset = item.canvasPreset;
-      if (item.shaderCode) o.shaderCode = item.shaderCode;
-      if (!o.shaderPreset && !o.canvasPreset) {
-        if (item.url && /^https?:\/\//i.test(item.url)) o.url = item.url; else return null;
-      }
-      return o;
-    }
-    if (item.type === 'viz') return { type: 'viz', name, vizStyle: item.vizStyle || 'bars' };
-    if (item.type === 'youtube') return { type: 'youtube', name, videoId: item.videoId, url: item.url };
-    if (item.type === 'online') return { type: 'online', name, provider: item.provider, query: item.query, categories: item.categories, intervalMin: item.intervalMin };
-    if (item.type === 'image' && /^https?:\/\//i.test(item.src || '')) return { type: 'image', name, src: item.src };
-    return null;
-  };
-
-  const sanitizeImported = (raw) => {
-    if (!raw || typeof raw !== 'object') return null;
-    const name = String(raw.name || 'Imported wallpaper').slice(0, 60);
-    if (raw.type === 'web') {
-      const o = { type: 'web', name, options: (raw.options && typeof raw.options === 'object') ? raw.options : {} };
-      if (raw.shaderPreset) o.shaderPreset = String(raw.shaderPreset);
-      if (raw.canvasPreset) o.canvasPreset = String(raw.canvasPreset);
-      if (raw.shaderCode) o.shaderCode = String(raw.shaderCode);
-      if (!o.shaderPreset && !o.canvasPreset) {
-        if (raw.url && /^https?:\/\//i.test(raw.url)) o.url = String(raw.url); else return null;
-      }
-      return o;
-    }
-    if (raw.type === 'viz') return { type: 'viz', name, vizStyle: String(raw.vizStyle || 'bars') };
-    if (raw.type === 'youtube' && raw.videoId) return { type: 'youtube', name, videoId: String(raw.videoId), url: raw.url ? String(raw.url) : undefined };
-    if (raw.type === 'online') return { type: 'online', name, provider: String(raw.provider || 'wallhaven'), query: String(raw.query || ''), categories: String(raw.categories || '111'), intervalMin: Number(raw.intervalMin) || 30 };
-    if (raw.type === 'image' && raw.src && /^https?:\/\//i.test(raw.src)) return { type: 'image', name, src: String(raw.src) };
-    return null;
-  };
-
   ipcMain.handle('media:exportItem', async (_e, id) => {
     const item = store.getState().library.find((i) => i.id === id);
     if (!item) return { ok: false, error: 'Item not found' };
@@ -2100,16 +2048,16 @@ function registerIpc() {
   });
 
   // Presets carrying custom GLSL run code on the GPU in the wallpaper window —
-  // confirm before importing any of those (once per batch).
-  const confirmShaderImport = async (count) => {
+  // confirm before importing, adding or applying any of those (once per batch).
+  const confirmShaderImport = async (count, kind = 'preset', action = 'Import') => {
     const { response } = await dialog.showMessageBox(controlWin, {
       type: 'warning',
-      buttons: ['Import', 'Cancel'],
+      buttons: [action, 'Cancel'],
       defaultId: 1,
       cancelId: 1,
-      title: 'Preset contains shader code',
-      message: `${count > 1 ? `${count} presets contain` : 'This preset contains'} custom shader code`,
-      detail: 'The code runs as GLSL on your GPU inside the wallpaper window. Only import presets from people you trust.',
+      title: 'Custom shader code',
+      message: `${count > 1 ? `${count} ${kind}s contain` : `This ${kind} contains`} custom shader code`,
+      detail: 'The code runs as GLSL on your GPU inside the wallpaper window. Only use shader code from people you trust.',
     });
     return response === 0;
   };
@@ -2121,26 +2069,28 @@ function registerIpc() {
       filters: [{ name: 'Lumina preset', extensions: ['lumina', 'json'] }],
     });
     if (canceled || !filePaths || !filePaths.length) return { ok: false };
-    const incoming = [];
+    let items = [], scenes = [];
     for (const fp of filePaths) {
       try {
-        const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
-        const items = Array.isArray(parsed.items) ? parsed.items : (parsed.item ? [parsed.item] : []);
-        for (const raw of items) {
-          const data = sanitizeImported(raw);
-          if (data) incoming.push(data);
-        }
+        const parsed = parseLuminaFile(JSON.parse(fs.readFileSync(fp, 'utf8')));
+        items.push(...parsed.items);
+        scenes.push(...parsed.scenes);
       } catch { /* skip unreadable / invalid files */ }
     }
-    const withCode = incoming.filter((d) => d.shaderCode);
-    if (withCode.length && !(await confirmShaderImport(withCode.length))) {
-      for (const d of withCode) incoming.splice(incoming.indexOf(d), 1);
+    const withCode = items.filter((d) => d.shaderCode).length + scenes.filter((s) => s.item.shaderCode).length;
+    if (withCode && !(await confirmShaderImport(withCode))) {
+      items = items.filter((d) => !d.shaderCode);
+      scenes = scenes.filter((s) => !s.item.shaderCode);
     }
     const state = store.getState();
-    let added = 0;
-    for (const data of incoming) { state.library.push({ id: crypto.randomUUID(), ...data }); added++; }
-    if (added) { store.setLibrary(state.library); broadcastState(); }
-    return { ok: added > 0, added, error: added ? undefined : 'No valid presets found in the selected file(s).', state: buildState() };
+    for (const data of items) state.library.push({ id: crypto.randomUUID(), ...data });
+    if (items.length) store.setLibrary(state.library);
+    // Imported scenes land in "Yours"; they are never applied here.
+    if (scenes.length) store.setScenes([...(state.scenes || []), ...scenes.map((sc) => ({ id: crypto.randomUUID(), ...sc }))]);
+    const added = items.length, scenesAdded = scenes.length;
+    if (added || scenesAdded) broadcastState();
+    return { ok: added + scenesAdded > 0, added, scenesAdded,
+      error: added + scenesAdded ? undefined : 'No valid presets or scenes found in the selected file(s).', state: buildState() };
   });
 
   // ---- Community gallery (an index.json of shared presets on GitHub) ----
@@ -2152,32 +2102,127 @@ function registerIpc() {
       const res = await fetch(url, { headers: { 'User-Agent': 'Lumina/' + app.getVersion() } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
-      const entries = (Array.isArray(json.entries) ? json.entries : [])
-        .map((e) => {
-          const item = sanitizeImported(e.item);
-          if (!item) return null;
-          return {
-            name: String(e.name || item.name || 'Untitled').slice(0, 60),
-            author: String(e.author || '').slice(0, 40),
-            description: String(e.description || '').slice(0, 200),
-            preview: /^https:\/\//i.test(e.preview || '') ? String(e.preview) : null,
-            item,
-          };
-        })
-        .filter(Boolean);
-      return { ok: true, entries };
+      return { ok: true, entries: galleryEntries(json, new Date()), categories: Object.entries(SCENE_CATEGORIES) };
     } catch (err) {
       return { ok: false, error: `Couldn’t reach the gallery (${String(err.message || err)}). Check your connection, or try again later.` };
     }
   });
 
   ipcMain.handle('gallery:install', async (_e, rawItem) => {
-    const data = sanitizeImported(rawItem);
+    const data = sanitizeItem(rawItem);
     if (!data) return { ok: false, error: 'Invalid gallery entry.' };
-    if (data.shaderCode && !(await confirmShaderImport(1))) return { ok: false };
+    if (data.shaderCode && !(await confirmShaderImport(1, 'gallery entry', 'Add'))) return { ok: false };
     const state = store.getState();
-    state.library.push({ id: crypto.randomUUID(), ...data });
+    // One library item per video: copies would share (and on removal delete) one downloaded file.
+    const same = data.type === 'youtube' && findIdenticalItem(state.library, data);
+    const item = same || { id: crypto.randomUUID(), ...data };
+    const download = needsYouTubeDownload(item);
+    if (download) markDownloading(item);
+    if (!same) state.library.push(item);
     store.setLibrary(state.library);
+    broadcastState();
+    if (download) startYouTubeDownload(item.id, item.videoId);
+    return { ok: true, state: buildState() };
+  });
+
+  // ---- Scenes: an item + look + widget flags on one monitor, all of them or the span ----
+  ipcMain.handle('scene:apply', async (_e, { id, entry, displayId } = {}) => {
+    let scene;
+    if (entry) {
+      scene = parseGalleryEntry(entry);
+      if (!scene || !scene.scene) return { ok: false, error: 'Invalid scene.', state: buildState() };
+    } else {
+      scene = BUILTIN_SCENES.find((s) => s.id === id) || (store.getState().scenes || []).find((s) => s.id === id);
+      if (!scene) return { ok: false, error: 'Scene not found.', state: buildState() };
+    }
+    if (displayId !== 'all' && !describeDisplays().some((d) => d.id === displayId)) {
+      return { ok: false, error: 'That monitor isn’t connected.', state: buildState() };
+    }
+    // Only code that would be added needs the warning; an identical library item was already accepted.
+    if (scene.item && scene.item.shaderCode && !findIdenticalItem(store.getState().library, scene.item)
+      && !(await confirmShaderImport(1, 'scene', 'Apply'))) return { ok: false };
+    const targets = displayId === 'all' ? describeDisplays().map((d) => d.id) : [displayId];
+    const r = planApply(store.getState(), scene, targets, () => crypto.randomUUID());
+    if (!r.ok) return { ok: false, error: r.error, state: buildState() };
+    // New or reused, a video that isn't downloaded (or failed) starts downloading now.
+    const at = r.library.findIndex((i) => i.id === r.itemId);
+    const download = needsYouTubeDownload(r.library[at]);
+    if (download) r.library[at] = markDownloading({ ...r.library[at] });
+    store.setLibrary(r.library);
+    store.setAssignments(r.assignments);
+    store.setPlaylists(r.playlists);
+    store.setEffects(r.effects);
+    store.setWidgets(r.widgets);
+    lastSceneUndo = r.undo;
+    reconcile();
+    broadcastState();
+    if (download) startYouTubeDownload(r.itemId, r.library[at].videoId);
+    return { ok: true, state: buildState() };
+  });
+
+  // ---- Your own scenes: save a monitor's look, rename, delete, export ----
+  const userScene = (id) => (store.getState().scenes || []).find((s) => s.id === id);
+  const notFound = () => ({ ok: false, error: 'Scene not found.', state: buildState() });
+
+  ipcMain.handle('scene:save', (_e, { displayId, name } = {}) => {
+    if (!describeDisplays().some((d) => d.id === displayId)) {
+      return { ok: false, error: 'That monitor isn’t connected.', state: buildState() };
+    }
+    const st = store.getState();
+    const itemId = currentItemIdFor(displayId);
+    const scene = sceneFromMonitor({ item: st.library.find((i) => i.id === itemId), effects: st.effects[displayId], widgets: st.widgets[displayId], name });
+    if (!scene) return { ok: false, error: 'This monitor has no wallpaper to save.', state: buildState() };
+    store.setScenes([...(st.scenes || []), { id: crypto.randomUUID(), ...scene }]);
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
+  ipcMain.handle('scene:rename', (_e, { id, name } = {}) => {
+    const scene = userScene(id);
+    if (!scene) return notFound();
+    const clean = String(name || '').trim().slice(0, 60);
+    if (!clean) return { ok: false, error: 'A scene needs a name.', state: buildState() };
+    scene.name = clean;
+    store.setScenes(store.getState().scenes);
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
+  ipcMain.handle('scene:delete', (_e, id) => {
+    if (!userScene(id)) return notFound();
+    store.setScenes(store.getState().scenes.filter((s) => s.id !== id));
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
+  ipcMain.handle('scene:export', async (_e, id) => {
+    const scene = userScene(id);
+    if (!scene) return { ok: false, error: 'Scene not found.' };
+    if (!scene.item) return { ok: false, error: 'Scenes that use a file on this PC can’t be exported. Shaders, animations, online sources and links can.' };
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: 'Export scene',
+      defaultPath: `${String(scene.name).replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_')}.lumina`, // keep the name, minus characters Windows forbids
+      filters: [{ name: 'Lumina scene', extensions: ['lumina', 'json'] }],
+    });
+    if (canceled || !filePath) return { ok: false };
+    const { id: _id, ...data } = scene;
+    try {
+      fs.writeFileSync(filePath, JSON.stringify(sceneFile(data), null, 2), 'utf8');
+      return { ok: true, path: filePath };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('scene:undo', () => {
+    if (!lastSceneUndo) return { ok: false };
+    const r = restoreUndo(store.getState(), lastSceneUndo);
+    store.setAssignments(r.assignments);
+    store.setPlaylists(r.playlists);
+    store.setEffects(r.effects);
+    store.setWidgets(r.widgets);
+    clearSceneUndo();
+    reconcile();
     broadcastState();
     return { ok: true, state: buildState() };
   });
@@ -2255,6 +2300,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('media:remove', (_e, id) => {
+    clearSceneUndo(); // undo could restore the removed item's id
     const state = store.getState();
     const removed = state.library.find((i) => i.id === id);
     state.library = state.library.filter((i) => i.id !== id);
@@ -2272,8 +2318,8 @@ function registerIpc() {
     store.setLibrary(state.library);
     store.setAssignments(state.assignments);
     store.setPlaylists(state.playlists);
-    // Clean up a downloaded YouTube file.
-    if (removed && removed.localPath) {
+    // Clean up a downloaded YouTube file, unless another item still plays it.
+    if (removed && removed.localPath && !localPathInUse(state.library, removed.localPath)) {
       try { fs.unlinkSync(removed.localPath); } catch {}
     }
     reconcile();
@@ -2282,6 +2328,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('assign:set', (_e, { displayId, itemId }) => {
+    clearSceneUndo();
     const state = store.getState();
     if (displayId === 'all') {
       for (const d of describeDisplays()) state.assignments[d.id] = itemId;
@@ -2315,6 +2362,7 @@ function registerIpc() {
       state.effects[id] = normalizeEffects({ ...(state.effects[id] || {}), ...effects });
     }
     store.setEffects(state.effects);
+    clearSceneUndo(); // a later edit must not be overwritten by Undo
     // Live-update the affected wallpaper windows without reloading media.
     for (const id of targets) {
       const win = wallpaperWindows.get(id);
@@ -2334,6 +2382,7 @@ function registerIpc() {
       state.widgets[id] = normalizeWidgets({ ...(state.widgets[id] || {}), ...widgets });
     }
     store.setWidgets(state.widgets);
+    clearSceneUndo();
     for (const id of targets) {
       const win = wallpaperWindows.get(id);
       if (win && !win.isDestroyed()) {
@@ -2348,6 +2397,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('assign:clear', (_e, displayId) => {
+    clearSceneUndo();
     const state = store.getState();
     if (displayId === 'all') {
       state.assignments = {};
@@ -2361,6 +2411,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('playlist:set', (_e, { displayId, items, intervalSec, shuffle, mode, times }) => {
+    clearSceneUndo();
     const state = store.getState();
     const targets = displayId === 'all' ? describeDisplays().map((d) => d.id) : [displayId];
     for (const id of targets) {
@@ -2378,6 +2429,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('playlist:clear', (_e, displayId) => {
+    clearSceneUndo();
     const state = store.getState();
     const targets = displayId === 'all' ? Object.keys(state.playlists) : [displayId];
     for (const id of targets) delete state.playlists[id];
@@ -2408,7 +2460,7 @@ function registerIpc() {
     const accentNow = !!store.getState().settings.accentSync;
     if (accentWas && !accentNow) restoreAccentColor();
     else if (!accentWas && accentNow) requestAccentSample();
-    if (spanChanged) reconcile(); // rebuild windows for span ↔ per-monitor
+    if (spanChanged) { clearSceneUndo(); reconcile(); } // rebuild windows for span ↔ per-monitor
     // push volume changes live
     const { settings, library, assignments } = store.getState();
     const byId = new Map(library.map((it) => [it.id, it]));
@@ -2471,6 +2523,7 @@ function registerIpc() {
       const data = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
       if (!data || typeof data !== 'object' || !Array.isArray(data.library)) throw new Error('Not a valid Lumina config file.');
       store.replaceState(data);
+      clearSceneUndo();
       reconcile();
       applyAutostart(store.getState().settings.autostart);
       refreshAutoPauseMonitor();

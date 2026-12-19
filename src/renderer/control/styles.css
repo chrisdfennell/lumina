@@ -78,6 +78,62 @@ html, body {
 .lib-search:focus { border-color: var(--accent); }
 .card .row .icon-btn { flex: 0 0 auto; width: 32px; padding: 0; font-size: 14px; }
 
+/* ---------- Scenes ---------- */
+/* Small, with negative margins, so showing Undo doesn't push the shelf down. */
+.scenes .scene-actions { display: flex; gap: 8px; margin: -8px 0 -8px auto; }
+.scenes .scene-actions .btn { height: 30px; padding: 0 12px; font-size: 12px; }
+#scenes { display: flex; flex-direction: column; gap: 16px; }
+.scene-row-label { margin: 0 0 9px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+.scene-strip {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 208px; gap: 14px;
+  overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 0 10px;
+}
+.scene-strip::-webkit-scrollbar { height: 6px; }
+.scene-strip::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; }
+.scene-card { scroll-snap-align: start; display: flex; flex-direction: column; }
+/* Cards without a meta line keep their Apply level with the rest of the row. */
+.scene-card .row { margin-top: auto; }
+/* Quiet text button, same family as the footer version link. */
+.scene-toggle {
+  align-self: flex-start; margin: -4px 0 0 -8px; padding: 4px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--text-dim); font-size: 12.5px; cursor: pointer;
+}
+.scene-toggle:hover { color: var(--text); background: var(--bg-elev); }
+.scene-card:has(.btn:focus-visible) { border-color: var(--accent); }
+.scene-card .info .name { font-size: 13px; font-weight: 600; }
+.scene-card .info .meta { color: var(--text-faint); font-size: 11.5px; margin-top: 2px; }
+/* A user scene without a still: a flat panel tinted from its name. */
+.scene-card .thumb.tint, .gallery-preview.tint { background: hsl(var(--hue) 28% 21%); place-items: end start; padding: 12px; }
+.gallery-preview.tint { align-items: flex-end; justify-content: flex-start; }
+.scene-card .tint-name, .gallery-preview .tint-name {
+  font-size: 17px; font-weight: 600; line-height: 1.2; color: hsl(var(--hue) 45% 86%);
+  overflow-wrap: anywhere;
+}
+.card .row .scene-more { flex: 0 0 auto; padding: 0 12px; }
+.scene-card .info .scene-rename {
+  display: block; width: calc(100% + 14px); height: 24px; margin: -4px -7px; padding: 0 6px; border-radius: 6px;
+  border: 1px solid var(--accent); background: var(--bg); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; outline: none;
+}
+/* Save-scene name step and delete confirmation inside the shared popover. */
+.popover .po-form { display: flex; flex-direction: column; gap: 8px; padding: 4px; width: 240px; }
+.popover .po-input {
+  height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--bg); color: var(--text); font-size: 13px; outline: none;
+}
+.popover .po-input:focus { border-color: var(--accent); }
+/* A real button, not a menu row: undo the generic .popover button look. */
+.popover .po-form .btn {
+  justify-content: center; height: 32px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid var(--border-strong); background: var(--bg-elev); font-size: 12.5px; font-weight: 500;
+}
+.popover .po-form .btn:hover { border-color: var(--accent); }
+.popover .po-msg { padding: 8px 10px 6px; max-width: 240px; font-size: 13px; overflow-wrap: anywhere; }
+.popover button.po-danger { color: var(--danger); }
+.scene-actions .btn:focus-visible, .scene-card .btn:focus-visible, .scene-toggle:focus-visible, .toast-action:focus-visible, .popover button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
 /* ---------- Dropzone ---------- */
 .dropzone {
   border: 1.5px dashed var(--border-strong);
@@ -157,11 +213,21 @@ html, body {
 .shader-card[data-shader="sunset"] { background-image: linear-gradient(0deg,#2a1a40,#6a1b9a 38%,#ff7043 74%,#ffca28); }
 .shader-card[data-shader="clouds"] { background-image: linear-gradient(0deg,#4a90d9,#87ceeb 50%,#f2f8ff); }
 .shader-card[data-shader="mesh"] { background-image: linear-gradient(135deg,#f093fb,#f5576c 40%,#4facfe 80%,#43e97b); }
+.shader-card[data-shader="ocean"] { background-image: radial-gradient(22% 30% at 72% 58%,#ffe9a8,rgba(255,170,90,.55) 40%,transparent 75%),linear-gradient(180deg,#2a1d4a,#a0447a 40%,#ff9a4a 58%,#1a1630 60%,#0b0d1c); }
+.shader-card[data-shader="lavalamp"] { background-image: radial-gradient(9% 14% at 50% 34%,#ff8a3a,#e8451a 70%,transparent 74%),radial-gradient(12% 16% at 46% 68%,#ffb050,#f05a1e 70%,transparent 74%),radial-gradient(22% 60% at 50% 52%,#5a2a14,#2a140c 80%,transparent 82%),radial-gradient(circle at 50% 50%,#3a1a0c,#0c0605 75%); }
+.shader-card[data-shader="ink"] { background-image: radial-gradient(26% 34% at 34% 42%,#c2307e,rgba(150,40,100,.6) 55%,transparent 80%),radial-gradient(30% 36% at 70% 56%,rgba(200,70,140,.75),rgba(110,35,80,.45) 60%,transparent 82%),linear-gradient(180deg,#1c2430,#0b1018); }
+.shader-card[data-shader="topo"] { background-image: repeating-radial-gradient(ellipse 60% 45% at 38% 46%,transparent 0 7px,rgba(214,166,96,.55) 7px 8px),radial-gradient(circle at 70% 70%,#1a1712,#0c0d10); }
+.shader-card[data-shader="crt"] { background-image: repeating-linear-gradient(180deg,rgba(0,0,0,.35) 0 1px,transparent 1px 3px),linear-gradient(90deg,transparent 12%,rgba(70,230,120,.55) 12% 58%,transparent 58%) 0 30%/100% 8px no-repeat,linear-gradient(90deg,transparent 16%,rgba(70,230,120,.5) 16% 44%,transparent 44%) 0 50%/100% 8px no-repeat,linear-gradient(90deg,transparent 12%,rgba(70,230,120,.6) 12% 20%,transparent 20%) 0 70%/100% 8px no-repeat,radial-gradient(ellipse at 50% 50%,#0a1a10,#020403 80%); }
+.shader-card[data-shader="pines"] { background-image: linear-gradient(180deg,transparent 30%,rgba(40,220,140,.45) 48%,transparent 62%),repeating-linear-gradient(90deg,transparent 0 10px,rgba(0,0,0,.25) 10px 14px),linear-gradient(180deg,#07071a,#0c1a2a 70%,#020306 72%); }
 .shader-card[data-canvas="constellation"] { background-image: radial-gradient(circle at 60% 40%,#26385f,#070b16 70%); }
 .shader-card[data-canvas="flowfield"] { background-image: linear-gradient(120deg,#ff5e62,#ffd86f 33%,#23d5ab 66%,#4d7cff); }
 .shader-card[data-canvas="bokeh"] { background-image: radial-gradient(circle at 30% 70%,#3949ab,#1a0e2c 72%); }
 .shader-card[data-canvas="fireworks"] { background-image: radial-gradient(circle at 50% 38%,#ffd86f,#ff2e7e 28%,#0a0a1a 72%); }
 .shader-card[data-canvas="rainglass"] { background-image: linear-gradient(160deg,#0a0f18,#243748); }
+.shader-card[data-canvas="fireplace"] { background-image: radial-gradient(70% 60% at 50% 88%,#ffb347,#e2470f 30%,#3a1208 62%,#0b0605); }
+.shader-card[data-canvas="stringlights"] { background-image: radial-gradient(circle at 18% 30%,#ff3a30 0 3px,transparent 7px),radial-gradient(circle at 40% 42%,#ffb21f 0 3px,transparent 7px),radial-gradient(circle at 62% 42%,#2fd36b 0 3px,transparent 7px),radial-gradient(circle at 84% 30%,#3f7cff 0 3px,transparent 7px),linear-gradient(160deg,#05050a,#141020); }
+.shader-card[data-canvas="hexgrid"] { background-image: radial-gradient(circle at 65% 60%,rgba(70,220,255,.55),transparent 45%),repeating-linear-gradient(60deg,transparent 0 9px,rgba(90,200,235,.28) 9px 10px),repeating-linear-gradient(-60deg,transparent 0 9px,rgba(90,200,235,.28) 9px 10px),linear-gradient(160deg,#04151c,#020709); }
+.shader-card[data-canvas="circuit"] { background-image: radial-gradient(circle at 72% 38%,#c8ffe4 0 2px,rgba(40,230,140,.55) 3px,transparent 10px),linear-gradient(180deg,transparent 37%,#2a7a52 37% 40%,transparent 40%),linear-gradient(180deg,transparent 66%,#1f5a3c 66% 69%,transparent 69%),linear-gradient(90deg,transparent 29%,#1f5a3c 29% 31%,transparent 31%),radial-gradient(circle at 50% 50%,#0e2a1d,#03100a 75%); }
 .shader-card[data-canvas="gameoflife"] { background-image: linear-gradient(135deg,#05140e,#1de9b6 220%); }
 .shader-card[data-canvas="dvd"] { background-image: radial-gradient(circle at 35% 45%,#7c4dff,#000 58%); }
 .shader-card.viz { background-color: #0b0d16; background-image: linear-gradient(160deg,#1a1340,#10203a); }
@@ -371,8 +437,9 @@ input[type="range"].range:active::-webkit-slider-thumb { transform: scale(1.05);
 .switch input:checked + .slider::before { transform: translateX(20px); }
 
 /* ---------- Popover ---------- */
+/* Above .modal (200): the gallery's Apply menu opens over it. */
 .popover {
-  position: fixed; z-index: 100; min-width: 200px;
+  position: fixed; z-index: 210; min-width: 200px;
   background: var(--bg-elev-2); border: 1px solid var(--border-strong);
   border-radius: 12px; padding: 6px; box-shadow: 0 18px 40px rgba(0,0,0,0.5);
 }
@@ -526,7 +593,8 @@ input[type="range"].range:active::-webkit-slider-thumb { transform: scale(1.05);
 .gallery-grid {
   flex: 1; overflow-y: auto; display: grid; gap: 12px; padding: 14px;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  align-content: start;
+  /* max-content: auto rows let the overflow-hidden cards squeeze to fit the modal and clip their buttons. */
+  grid-auto-rows: max-content; align-content: start;
 }
 .gallery-card {
   display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
@@ -535,12 +603,36 @@ input[type="range"].range:active::-webkit-slider-thumb { transform: scale(1.05);
 .gallery-card:hover { border-color: var(--border-strong); }
 .gallery-preview { height: 120px; background: #000; display: flex; align-items: center; justify-content: center; }
 .gallery-preview img { width: 100%; height: 100%; object-fit: cover; }
-.gallery-preview .ph { font-size: 34px; opacity: 0.8; }
 .gallery-info { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; }
 .gallery-info .name { font-size: 13px; font-weight: 600; }
 .gallery-author { font-size: 11.5px; color: var(--text-faint); }
 .gallery-desc { font-size: 12px; color: var(--text-dim); line-height: 1.35; }
-.gallery-info .btn { margin-top: 8px; align-self: flex-start; }
+.gallery-meta { font-size: 11.5px; color: var(--text-faint); }
+.gallery-actions { display: flex; gap: 8px; margin-top: 8px; }
+/* Filter row and search, between the head and the grid. */
+.gallery-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 10px 16px; border-bottom: 1px solid var(--border);
+}
+.gallery-toolbar[hidden], .gallery-chips[hidden] { display: none; }
+.gallery-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Same look as the playlist mode buttons. */
+.gallery-chip {
+  height: 28px; padding: 0 11px; border-radius: 7px; cursor: pointer; font-size: 12px;
+  border: 1px solid var(--border-strong); background: var(--bg-elev-2); color: var(--text-dim);
+}
+.gallery-chip:hover { color: var(--text); }
+.gallery-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: var(--bg-elev); }
+/* A quiet text link, like the footer version button. */
+.gallery-credit {
+  align-self: flex-start; margin: 0 0 0 -4px; padding: 1px 4px; border: 0; border-radius: 5px;
+  background: none; color: var(--text-dim); font-size: 11.5px; text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px;
+}
+.gallery-credit:hover { color: var(--text); text-decoration-color: currentColor; }
+.gallery-chip:focus-visible, .gallery-credit:focus-visible, .gallery-card .btn:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
 
 /* ---------- Custom GLSL editor ---------- */
 .shader-card.custom-shader {
@@ -578,3 +670,11 @@ input[type="range"].range:active::-webkit-slider-thumb { transform: scale(1.05);
   transition: opacity 0.2s, transform 0.2s; z-index: 200;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+.toast.has-action { display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; }
+.toast.has-action.show { pointer-events: auto; }
+.toast-action {
+  height: 28px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text);
+  font-size: 12.5px; font-weight: 600;
+}
+.toast-action:hover { border-color: var(--accent); }
