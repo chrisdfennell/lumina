@@ -141,5 +141,24 @@ const findIdenticalItem = (library, item) => {
   return (library || []).find((l) => itemKey(l) === k);
 };
 
+// [id, fromMonth, fromDay, toMonth, toDay] in SEASONS order (narrowest first); from > to wraps the year.
+const SEASON_WINDOWS = [
+  ['newyear', 12, 31, 1, 1], ['valentines', 2, 1, 2, 14], ['halloween', 10, 1, 10, 31], ['holiday', 12, 1, 1, 6],
+  ['winter', 12, 1, 2, 29], ['spring', 3, 1, 5, 31], ['summer', 6, 1, 8, 31], ['fall', 9, 1, 11, 30],
+];
+
+function seasonsOn(date) {
+  const md = (date.getMonth() + 1) * 100 + date.getDate();
+  return SEASON_WINDOWS.filter(([, fm, fd, tm, td]) => {
+    const from = fm * 100 + fd, to = tm * 100 + td;
+    return from <= to ? md >= from && md <= to : md >= from || md <= to;
+  }).map(([id]) => id);
+}
+
+function inSeason(scenes, date) {
+  const order = seasonsOn(date);
+  return order.flatMap((id) => scenes.filter((s) => s.season === id));
+}
+
 module.exports = { OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
-  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem };
+  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason };
