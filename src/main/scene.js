@@ -85,4 +85,61 @@ function sanitizeItem(raw) {
   return null;
 }
 
-module.exports = { OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem };
+// ---- Scenes: an item plus optional look (effects) and widget flags ----
+const SCENE_CATEGORIES = { cozy: 'Cozy', tech: 'Gaming & tech', nature: 'Nature', space: 'Space', holiday: 'Holiday & winter' };
+const SEASONS = ['newyear', 'valentines', 'halloween', 'holiday', 'winter', 'spring', 'summer', 'fall'];
+const SEASON_LABELS = { newyear: 'New Year', valentines: 'Valentine’s Day', halloween: 'Halloween', holiday: 'Holidays', winter: 'Winter', spring: 'Spring', summer: 'Summer', fall: 'Fall' };
+const WIDGET_FLAGS = ['clock', 'seconds', 'date', 'weather', 'stats', 'graphs', 'nowplaying', 'battery', 'net', 'countdown'];
+
+function sanitizeWidgetFlags(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out = {};
+  for (const f of WIDGET_FLAGS) if (raw[f] === true) out[f] = true;
+  return Object.keys(out).length ? out : undefined;
+}
+
+function sanitizeScene(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = sanitizeItem(raw.item);
+  if (!item) return null;
+  const s = { name: String(raw.name || item.name || 'Untitled scene').slice(0, 60) };
+  if (Object.hasOwn(SCENE_CATEGORIES, raw.category)) s.category = raw.category;
+  if (SEASONS.includes(raw.season)) s.season = raw.season;
+  const c = raw.credit;
+  if (c && typeof c === 'object' && /^https:\/\//i.test(c.url || '')) {
+    s.credit = { name: String(c.name || '').slice(0, 60), url: String(c.url), license: String(c.license || '').slice(0, 20) };
+  }
+  s.item = item;
+  if (raw.look && typeof raw.look === 'object') s.look = normalizeEffects(raw.look);
+  const widgets = sanitizeWidgetFlags(raw.widgets);
+  if (widgets) s.widgets = widgets;
+  return s;
+}
+
+const sceneFile = (scene) => ({ lumina: 'scene', version: 1, ...scene });
+
+const mergeWidgetFlags = (current, flags) =>
+  normalizeWidgets(flags ? { ...current, ...flags } : current);
+
+function itemKey(item) {
+  const i = item || {};
+  switch (i.type) {
+    case 'web': {
+      const o = i.options && typeof i.options === 'object' ? i.options : {};
+      const opts = Object.keys(o).sort().map((k) => `${k}=${String(o[k])}`).join('&');
+      return ['web', i.shaderPreset || '', i.canvasPreset || '', i.url || '', i.shaderCode || '', opts].join('|');
+    }
+    case 'youtube': return `youtube|${i.videoId || ''}`;
+    case 'viz': return `viz|${i.vizStyle || 'bars'}`;
+    case 'online': return `online|${i.provider || ''}|${i.query || ''}|${i.categories || ''}`;
+    default: return `${i.type}|${i.src || ''}`;
+  }
+}
+
+const findIdenticalItem = (library, item) => {
+  const k = itemKey(item);
+  return (library || []).find((l) => itemKey(l) === k);
+};
+
+module.exports = { OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
+  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem };
