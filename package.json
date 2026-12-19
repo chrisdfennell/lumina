@@ -15,6 +15,7 @@
     "start": "node scripts/launch.js",
     "dev": "node scripts/launch.js --dev",
     "test": "node --test",
+    "previews": "node scripts/render-previews.js",
     "dist": "electron-builder"
   },
   "dependencies": {

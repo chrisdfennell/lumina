@@ -20,3 +20,12 @@ test('ids are unique slugs and every vibe has at least four scenes', () => {
 test('every season has at least one built-in scene', () => {
   for (const season of sc.SEASONS) assert.ok(BUILTIN_SCENES.some((s) => s.season === season), season);
 });
+
+test('every built-in scene has a small still', () => {
+  const fs = require('fs'); const path = require('path');
+  for (const { id } of BUILTIN_SCENES) {
+    const f = path.join(__dirname, '..', 'assets', 'scenes', `${id}.webp`);
+    assert.ok(fs.existsSync(f), `missing ${id}.webp`);
+    assert.ok(fs.statSync(f).size <= 60 * 1024, `${id}.webp over 60 KB`);
+  }
+});
