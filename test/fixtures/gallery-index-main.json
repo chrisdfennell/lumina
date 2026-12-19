@@ -1,0 +1,60 @@
+{
+  "lumina": "gallery",
+  "version": 1,
+  "entries": [
+    {
+      "name": "Aurora Borealis",
+      "author": "chrisdfennell",
+      "description": "Flowing northern lights — the classic Lumina shader.",
+      "item": { "type": "web", "name": "Aurora Borealis", "shaderPreset": "aurora", "options": {} }
+    },
+    {
+      "name": "Synthwave Horizon",
+      "author": "chrisdfennell",
+      "description": "Retro sun and neon grid. Pairs well with the audio-reactive effect.",
+      "item": { "type": "web", "name": "Synthwave Horizon", "shaderPreset": "synthwave", "options": {} }
+    },
+    {
+      "name": "Deep Nebula",
+      "author": "chrisdfennell",
+      "description": "Slow-drifting clouds of interstellar gas.",
+      "item": { "type": "web", "name": "Deep Nebula", "shaderPreset": "nebula", "options": {} }
+    },
+    {
+      "name": "Pool Caustics",
+      "author": "chrisdfennell",
+      "description": "Sunlight rippling through water.",
+      "item": { "type": "web", "name": "Pool Caustics", "shaderPreset": "caustics", "options": {} }
+    },
+    {
+      "name": "Night Sky Constellation",
+      "author": "chrisdfennell",
+      "description": "Stars that connect as they drift — calm and subtle.",
+      "item": { "type": "web", "name": "Night Sky Constellation", "canvasPreset": "constellation", "options": { "density": 140, "hue": 210 } }
+    },
+    {
+      "name": "Festival Fireworks",
+      "author": "chrisdfennell",
+      "description": "Continuous fireworks over a dark sky.",
+      "item": { "type": "web", "name": "Festival Fireworks", "canvasPreset": "fireworks", "options": {} }
+    },
+    {
+      "name": "Rain on Glass",
+      "author": "chrisdfennell",
+      "description": "Raindrops beading and running down your screen.",
+      "item": { "type": "web", "name": "Rain on Glass", "canvasPreset": "rainglass", "options": {} }
+    },
+    {
+      "name": "Music Bars",
+      "author": "chrisdfennell",
+      "description": "The system-audio visualizer, ready to apply.",
+      "item": { "type": "viz", "name": "Music Bars", "vizStyle": "bars" }
+    },
+    {
+      "name": "Fresh Landscapes",
+      "author": "chrisdfennell",
+      "description": "A rotating stream of landscape wallpapers from Wallhaven (SFW).",
+      "item": { "type": "online", "name": "Fresh Landscapes", "provider": "wallhaven", "query": "landscape", "categories": "100", "intervalMin": 30 }
+    }
+  ]
+}

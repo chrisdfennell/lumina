@@ -1472,43 +1472,105 @@ $('#library-search').addEventListener('input', (e) => { librarySearch = e.target
 $('#library-import').onclick = importScenesAndPresets;
 
 // ---------- Community gallery ----------
-function closeGallery() { $('#gallery-modal').hidden = true; $('#gallery-grid').innerHTML = ''; }
+let gallery = null; // the last gallery:fetch result: { entries, categories }
+let galleryFilter = 'all';
+function closeGallery() { $('#gallery-modal').hidden = true; $('#gallery-grid').innerHTML = ''; gallery = null; }
+
+const GALLERY_FILTERS = { all: () => true, season: (e) => e.inSeason, video: (e) => e.item.type === 'youtube' };
+const galleryMatch = (id) => GALLERY_FILTERS[id] || ((e) => e.category === id);
 
 async function openGallery() {
   $('#gallery-modal').hidden = false;
   $('#gallery-grid').innerHTML = '';
+  $('#gallery-toolbar').hidden = true;
+  $('#gallery-search').value = '';
+  galleryFilter = 'all';
+  gallery = null;
   $('#gallery-status').textContent = 'Loading gallery…';
   const res = await api.fetchGallery();
   if (!res || !res.ok) { $('#gallery-status').textContent = (res && res.error) || 'Gallery unavailable.'; return; }
   if (!res.entries.length) { $('#gallery-status').textContent = 'The gallery is empty so far — share a preset via pull request!'; return; }
-  $('#gallery-status').textContent = '';
-  const grid = $('#gallery-grid');
-  for (const entry of res.entries) {
-    const card = el('div', 'gallery-card');
-    const prev = el('div', 'gallery-preview');
-    if (entry.preview) {
-      const img = el('img'); img.src = entry.preview; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
-      prev.appendChild(img);
-    } else {
-      prev.appendChild(el('span', 'ph', entry.item.shaderCode || entry.item.shaderPreset ? '✨' : entry.item.canvasPreset ? '🎆' : '🌐'));
-    }
-    card.appendChild(prev);
-    const info = el('div', 'gallery-info');
-    info.appendChild(el('div', 'name', entry.name));
-    if (entry.author) info.appendChild(el('div', 'gallery-author', 'by ' + entry.author));
-    if (entry.description) info.appendChild(el('div', 'gallery-desc', entry.description));
-    const install = el('button', 'btn primary', 'Add to library');
-    install.onclick = async () => {
-      install.disabled = true;
-      const r = await api.installGalleryItem(entry.item);
-      if (r && r.ok) { state = r.state; render(); toast(`Added “${entry.name}”`); }
-      else { install.disabled = false; if (r && r.error) toast(r.error, 4000); }
+  gallery = res;
+  // Like the scene shelf, a filter with nothing in it isn't offered.
+  const chips = [['all', 'All'], ['season', 'In season'], ...(res.categories || []), ['video', 'Video loops']]
+    .filter(([id]) => id === 'all' || res.entries.some(galleryMatch(id)));
+  const wrap = $('#gallery-chips');
+  wrap.innerHTML = '';
+  wrap.hidden = chips.length === 1;
+  for (const [id, label] of chips) {
+    const chip = el('button', 'gallery-chip', label);
+    chip.setAttribute('aria-pressed', String(id === galleryFilter));
+    chip.onclick = () => {
+      galleryFilter = id;
+      for (const c of wrap.children) c.setAttribute('aria-pressed', String(c === chip));
+      renderGallery();
     };
-    info.appendChild(install);
-    card.appendChild(info);
-    grid.appendChild(card);
+    wrap.appendChild(chip);
   }
+  $('#gallery-toolbar').hidden = false;
+  renderGallery();
 }
+
+function renderGallery() {
+  if (!gallery) return;
+  const q = $('#gallery-search').value.trim().toLowerCase();
+  const match = galleryMatch(galleryFilter);
+  const shown = gallery.entries.filter((e) => match(e)
+    && (!q || [e.name, e.description, e.author].some((t) => t.toLowerCase().includes(q))));
+  const grid = $('#gallery-grid');
+  grid.innerHTML = '';
+  grid.scrollTop = 0;
+  $('#gallery-status').textContent = shown.length ? '' : 'No entries match.';
+  for (const entry of shown) grid.appendChild(galleryCard(entry));
+}
+
+// Every string here comes from the remote index: textContent only (el()).
+function galleryCard(entry) {
+  const card = el('div', 'gallery-card');
+  const prev = el('div', 'gallery-preview');
+  const src = entry.preview || entry.item.thumb; // a video loop without a still shows its YouTube thumbnail
+  if (src) {
+    const img = el('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+    prev.appendChild(img);
+  } else {
+    prev.appendChild(el('span', 'ph', entry.item.shaderCode || entry.item.shaderPreset ? '✨' : entry.item.canvasPreset ? '🎆' : '🌐'));
+  }
+  card.appendChild(prev);
+  const info = el('div', 'gallery-info');
+  info.appendChild(el('div', 'name', entry.name));
+  if (entry.author) info.appendChild(el('div', 'gallery-author', 'by ' + entry.author));
+  const cat = (gallery.categories || []).find(([id]) => id === entry.category);
+  const meta = [cat && cat[1], entry.season && state.scenes?.seasons?.[entry.season]].filter(Boolean).join(' · ');
+  if (meta) info.appendChild(el('div', 'gallery-meta', meta));
+  if (entry.description) info.appendChild(el('div', 'gallery-desc', entry.description));
+  if (entry.credit) {
+    const c = entry.credit;
+    const who = [c.name, c.license].filter(Boolean).join(', ') || 'source';
+    const credit = el('button', 'gallery-credit', `${entry.item.type === 'youtube' ? 'Video' : 'Credit'}: ${who}`);
+    credit.title = c.url; // https only (parseGalleryEntry)
+    credit.onclick = () => api.openExternal(c.url);
+    info.appendChild(credit);
+  }
+  const actions = el('div', 'gallery-actions');
+  const install = el('button', 'btn primary', 'Add to library');
+  install.onclick = async () => {
+    install.disabled = true;
+    const r = await api.installGalleryItem(entry.item);
+    if (r && r.ok) { state = r.state; render(); toast(`Added “${entry.name}”`); }
+    else { install.disabled = false; if (r && r.error) toast(r.error, 4000); }
+  };
+  actions.appendChild(install);
+  if (entry.scene) {
+    const apply = el('button', 'btn', 'Apply');
+    apply.setAttribute('aria-label', `Apply ${entry.name}`);
+    apply.onclick = (e) => openSceneApplyMenu(e.currentTarget, { entry: entry.raw });
+    actions.appendChild(apply);
+  }
+  info.appendChild(actions);
+  card.appendChild(info);
+  return card;
+}
+$('#gallery-search').addEventListener('input', renderGallery);
 $('#library-gallery').onclick = openGallery;
 $('#gallery-close').onclick = closeGallery;
 

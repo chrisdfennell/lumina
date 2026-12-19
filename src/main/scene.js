@@ -200,6 +200,15 @@ function parseGalleryEntry(raw) {
   };
 }
 
+// gallery:fetch's list: parsed entries, flagged in season on `date`, with the raw entry kept for scene:apply.
+function galleryEntries(json, date) {
+  const now = seasonsOn(date);
+  return (Array.isArray(json && json.entries) ? json.entries : []).map((raw) => {
+    const e = parseGalleryEntry(raw);
+    return e && { ...e, inSeason: !!e.season && now.includes(e.season), raw };
+  }).filter(Boolean);
+}
+
 // ---- Applying a scene to displays, and undoing it ----
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 const PER_DISPLAY = [['assignments', 'assignment'], ['playlists', 'playlist'], ['effects', 'effects'], ['widgets', 'widgets']];
@@ -242,4 +251,4 @@ function restoreUndo(state, undo) {
 }
 
 module.exports = { planApply, sceneFromMonitor, parseLuminaFile, restoreUndo, OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
-  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason, parseGalleryEntry };
+  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason, parseGalleryEntry, galleryEntries };

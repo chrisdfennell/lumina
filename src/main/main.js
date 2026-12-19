@@ -12,7 +12,7 @@ const { isFullscreenAppRunning, foregroundProcessName } = require('./foreground'
 const store = require('./store');
 const { parseYouTubeId, classifyFile, MEDIA_FILTERS } = require('./media');
 const youtube = require('./youtube');
-const { normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem, planApply, restoreUndo, parseGalleryEntry,
+const { normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem, planApply, restoreUndo, parseGalleryEntry, galleryEntries,
   inSeason, findIdenticalItem, SCENE_CATEGORIES, SEASON_LABELS, sceneFromMonitor, parseLuminaFile, sceneFile } = require('./scene');
 const { BUILTIN_SCENES } = require('./scenes');
 const { initAutoUpdate, checkForUpdatesNow } = require('./updater');
@@ -1508,10 +1508,10 @@ function broadcastState() {
 function startYouTubeDownload(itemId, videoId) {
   const getItem = () => store.getState().library.find((i) => i.id === itemId);
 
-  // Best-effort: replace the placeholder name with the real video title.
+  // Best-effort: replace the placeholder name with the real video title (a gallery name is kept).
   youtube.fetchTitle(videoId).then((title) => {
     const it = getItem();
-    if (it && title) {
+    if (it && title && it.name === `YouTube · ${videoId}`) {
       it.name = title;
       store.setLibrary(store.getState().library);
       broadcastState();
@@ -1550,6 +1550,11 @@ function startYouTubeDownload(itemId, videoId) {
       broadcastState();
     });
 }
+
+// YouTube refuses the embed from the file:// wallpaper page, so a youtube item plays from its yt-dlp download:
+// mark a new one downloading before it's stored, then startYouTubeDownload once it is.
+const needsYouTubeDownload = (item) => !!item && item.type === 'youtube' && !item.localPath;
+const markDownloading = (item) => Object.assign(item, { status: 'downloading', progress: 0 });
 
 /** Add (or re-trigger) a YouTube library item and start its download. */
 function addYouTubeUrl(url) {
@@ -2093,20 +2098,7 @@ function registerIpc() {
       const res = await fetch(url, { headers: { 'User-Agent': 'Lumina/' + app.getVersion() } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
-      const entries = (Array.isArray(json.entries) ? json.entries : [])
-        .map((e) => {
-          const item = sanitizeItem(e.item);
-          if (!item) return null;
-          return {
-            name: String(e.name || item.name || 'Untitled').slice(0, 60),
-            author: String(e.author || '').slice(0, 40),
-            description: String(e.description || '').slice(0, 200),
-            preview: /^https:\/\//i.test(e.preview || '') ? String(e.preview) : null,
-            item,
-          };
-        })
-        .filter(Boolean);
-      return { ok: true, entries };
+      return { ok: true, entries: galleryEntries(json, new Date()), categories: Object.entries(SCENE_CATEGORIES) };
     } catch (err) {
       return { ok: false, error: `Couldn’t reach the gallery (${String(err.message || err)}). Check your connection, or try again later.` };
     }
@@ -2117,9 +2109,13 @@ function registerIpc() {
     if (!data) return { ok: false, error: 'Invalid gallery entry.' };
     if (data.shaderCode && !(await confirmShaderImport(1))) return { ok: false };
     const state = store.getState();
-    state.library.push({ id: crypto.randomUUID(), ...data });
+    const item = { id: crypto.randomUUID(), ...data };
+    const download = needsYouTubeDownload(item);
+    if (download) markDownloading(item);
+    state.library.push(item);
     store.setLibrary(state.library);
     broadcastState();
+    if (download) startYouTubeDownload(item.id, item.videoId);
     return { ok: true, state: buildState() };
   });
 
@@ -2140,8 +2136,12 @@ function registerIpc() {
     if (scene.item && scene.item.shaderCode && !findIdenticalItem(store.getState().library, scene.item)
       && !(await confirmShaderImport(1))) return { ok: false };
     const targets = displayId === 'all' ? describeDisplays().map((d) => d.id) : [displayId];
+    const before = new Set(store.getState().library.map((i) => i.id));
     const r = planApply(store.getState(), scene, targets, () => crypto.randomUUID());
     if (!r.ok) return { ok: false, error: r.error, state: buildState() };
+    const added = before.has(r.itemId) ? null : r.library.find((i) => i.id === r.itemId);
+    const download = needsYouTubeDownload(added);
+    if (download) markDownloading(added); // planApply's fresh copy, about to be stored
     store.setLibrary(r.library);
     store.setAssignments(r.assignments);
     store.setPlaylists(r.playlists);
@@ -2150,6 +2150,7 @@ function registerIpc() {
     lastSceneUndo = r.undo;
     reconcile();
     broadcastState();
+    if (download) startYouTubeDownload(added.id, added.videoId);
     return { ok: true, state: buildState() };
   });
 
