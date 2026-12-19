@@ -31,12 +31,15 @@ function toast(msg, ms = 2200, action) {
   t.classList.toggle('has-action', !!action);
   if (action) {
     const b = el('button', 'toast-action', action.label);
-    b.onclick = () => { t.classList.remove('show'); action.onClick(); };
+    b.onclick = () => { hide(); action.onClick(); };
     t.appendChild(b);
   }
+  // A hidden toast is inert, so its action can't be reached with Tab.
+  const hide = () => { t.classList.remove('show'); t.inert = true; };
+  t.inert = false;
   t.classList.add('show');
   clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.remove('show'), ms);
+  t._timer = setTimeout(hide, ms);
 }
 
 // Grab a representative frame from a video file for use as a thumbnail.
@@ -104,7 +107,8 @@ function renderProfiles() {
 // Stable hue from a name, for user scenes that have no still.
 const nameHue = (s) => [...(s || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
 
-function sceneCard(view) {
+// rowCategory: the category row this card sits in, whose label the meta line would repeat.
+function sceneCard(view, rowCategory) {
   const sc = state.scenes;
   const card = el('div', 'card scene-card');
   const thumb = el('div', 'thumb');
@@ -122,7 +126,7 @@ function sceneCard(view) {
   const info = el('div', 'info');
   info.appendChild(el('div', 'name', view.name));
   const cat = (sc.categories.find(([id]) => id === view.category) || [])[1];
-  const meta = view.season ? sc.seasons[view.season] : cat;
+  const meta = view.season ? sc.seasons[view.season] : view.category !== rowCategory && cat;
   if (meta) info.appendChild(el('div', 'meta', meta));
   card.appendChild(info);
 
@@ -136,19 +140,23 @@ function sceneCard(view) {
 }
 
 let scenesKey = '';
+let scenesExpanded = false; // session only: "Show all scenes" when the library isn't empty
 function renderScenes() {
   const sc = state.scenes;
   const wrap = $('#scenes');
   $('#scene-undo').hidden = !(sc && sc.undo);
   if (!sc) { wrap.innerHTML = ''; scenesKey = ''; return; }
   // Rebuild only when the shelf itself changed, so strip scroll and keyboard focus survive state pushes.
-  const key = JSON.stringify([sc.builtin, sc.user, sc.inSeason, sc.categories, sc.seasons]);
+  // First launch (empty library) shows every row; otherwise vibe rows wait behind a toggle.
+  const collapsible = state.library.length > 0;
+  const showAll = !collapsible || scenesExpanded;
+  const key = JSON.stringify([sc.builtin, sc.user, sc.inSeason, sc.categories, sc.seasons, collapsible, showAll]);
   if (key === scenesKey) return;
   scenesKey = key;
   wrap.innerHTML = '';
   const rows = [['In season', sc.inSeason], ['Yours', sc.user],
-    ...sc.categories.map(([id, label]) => [label, sc.builtin.filter((s) => s.category === id)])];
-  for (const [label, views] of rows) {
+    ...(showAll ? sc.categories.map(([id, label]) => [label, sc.builtin.filter((s) => s.category === id), id]) : [])];
+  for (const [label, views, category] of rows) {
     if (!views.length) continue;
     const row = el('div', 'scene-row');
     const head = el('h3', 'scene-row-label', label);
@@ -161,21 +169,33 @@ function renderScenes() {
       const r = e.target.closest('.card').getBoundingClientRect(), s = strip.getBoundingClientRect();
       if (r.left < s.left || r.right > s.right) strip.scrollLeft += r.left - s.left;
     });
-    for (const v of views) strip.appendChild(sceneCard(v));
+    for (const v of views) strip.appendChild(sceneCard(v, category));
     row.append(head, strip);
     wrap.appendChild(row);
+  }
+  if (collapsible) {
+    const toggle = el('button', 'scene-toggle', showAll ? 'Show fewer scenes' : 'Show all scenes');
+    toggle.setAttribute('aria-expanded', String(showAll));
+    toggle.onclick = () => {
+      scenesExpanded = !scenesExpanded;
+      renderScenes();
+      $('#scenes .scene-toggle').focus({ preventScroll: true });
+    };
+    wrap.appendChild(toggle);
   }
 }
 
 async function undoLastScene() {
-  const res = await api.undoScene();
-  if (!res || !res.ok) return;
+  let res;
+  try { res = await api.undoScene(); } catch { toast('Couldn’t undo the scene.', 4000); return; }
+  if (!res || !res.ok) { toast('Nothing to undo'); return; }
   state = res.state; render();
   toast('Scene undone');
 }
 
 async function applySceneTo(target, displayId) {
-  const res = await api.applyScene(target, displayId);
+  let res;
+  try { res = await api.applyScene(target, displayId); } catch { toast('Couldn’t apply that scene.', 4000); return; }
   if (!res) return;
   if (res.state) { state = res.state; render(); }
   if (res.ok) toast('Scene applied', 8000, { label: 'Undo', onClick: undoLastScene });
@@ -184,6 +204,7 @@ async function applySceneTo(target, displayId) {
 
 // target: { id } for a shelf scene or { entry } for a gallery entry.
 function openSceneApplyMenu(anchor, target) {
+  if (state.displays.length === 1) return applySceneTo(target, state.displays[0].id);
   const opts = state.displays.map((d) => ({
     label: `${d.label} · ${d.resolution}`,
     onClick: () => applySceneTo(target, d.id),
