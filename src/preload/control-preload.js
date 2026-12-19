@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('lumina', {
   setFolderOpts: (id, intervalMin, shuffle) => ipcRenderer.invoke('media:setFolderOpts', { id, intervalMin, shuffle }),
   fetchGallery: () => ipcRenderer.invoke('gallery:fetch'),
   installGalleryItem: (item) => ipcRenderer.invoke('gallery:install', item),
+  applyScene: (target, displayId) => ipcRenderer.invoke('scene:apply', { ...target, displayId }),
+  undoScene: () => ipcRenderer.invoke('scene:undo'),
   addOnline: (provider, query, categories) => ipcRenderer.invoke('media:addOnline', { provider, query, categories }),
   searchOnline: (provider, query, cursor, sorting, categories) => ipcRenderer.invoke('online:search', { provider, query, cursor, sorting, categories }),
   addImageUrl: (url, name) => ipcRenderer.invoke('media:addImageUrl', { url, name }),

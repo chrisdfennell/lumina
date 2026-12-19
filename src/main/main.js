@@ -12,7 +12,9 @@ const { isFullscreenAppRunning, foregroundProcessName } = require('./foreground'
 const store = require('./store');
 const { parseYouTubeId, classifyFile, MEDIA_FILTERS } = require('./media');
 const youtube = require('./youtube');
-const { normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem } = require('./scene');
+const { normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem, planApply, restoreUndo, parseGalleryEntry,
+  inSeason, findIdenticalItem, SCENE_CATEGORIES, SEASON_LABELS } = require('./scene');
+const { BUILTIN_SCENES } = require('./scenes');
 const { initAutoUpdate, checkForUpdatesNow } = require('./updater');
 
 const ASSETS = path.join(__dirname, '..', '..', 'assets');
@@ -92,6 +94,10 @@ let isQuitting = false;
 /** @type {Map<string, BrowserWindow>} displayId -> wallpaper window */
 const wallpaperWindows = new Map();
 let reconcileTimer = null;
+
+// Undo for the last scene apply; any other wallpaper/playlist/profile change drops it.
+let lastSceneUndo = null;
+const clearSceneUndo = () => { lastSceneUndo = null; };
 
 // Auto-pause state (fullscreen apps / battery).
 let autoPaused = false;
@@ -1470,6 +1476,24 @@ function buildState() {
     version: app.getVersion(),
     displays: describeDisplays(),
     profiles: Object.keys(store.getState().profiles || {}).sort(),
+    scenes: buildScenesState(),
+  };
+}
+
+function buildScenesState() {
+  const view = (s, kind) => ({
+    id: s.id, name: s.name, category: s.category || null, season: s.season || null,
+    preview: kind === 'builtin' ? pathToFileURL(path.join(ASSETS, 'scenes', `${s.id}.webp`)).href : null,
+    kind, portable: !!s.item,
+  });
+  const builtin = BUILTIN_SCENES.map((s) => view(s, 'builtin'));
+  const user = (store.getState().scenes || []).map((s) => view(s, 'user'));
+  return {
+    builtin, user,
+    inSeason: inSeason([...builtin, ...user], new Date()),
+    undo: !!lastSceneUndo,
+    categories: Object.entries(SCENE_CATEGORIES),
+    seasons: SEASON_LABELS,
   };
 }
 
@@ -1631,6 +1655,7 @@ function applyProfile(name) {
   const s = store.getState();
   const p = s.profiles[name];
   if (!p) return;
+  clearSceneUndo();
   const clone = (o) => JSON.parse(JSON.stringify(o || {}));
   store.setAssignments(clone(p.assignments));
   store.setFits(clone(p.fits));
@@ -1642,6 +1667,7 @@ function applyProfile(name) {
 }
 
 function setDisplayItem(displayId, itemId) {
+  clearSceneUndo();
   const s = store.getState();
   delete s.playlists[displayId];
   if (itemId) s.assignments[displayId] = itemId;
@@ -2095,6 +2121,47 @@ function registerIpc() {
     return { ok: true, state: buildState() };
   });
 
+  // ---- Scenes: an item + look + widget flags on one monitor, all of them or the span ----
+  ipcMain.handle('scene:apply', async (_e, { id, entry, displayId } = {}) => {
+    let scene;
+    if (entry) {
+      scene = parseGalleryEntry(entry);
+      if (!scene || !scene.scene) return { ok: false, error: 'Invalid scene.', state: buildState() };
+    } else {
+      scene = BUILTIN_SCENES.find((s) => s.id === id) || (store.getState().scenes || []).find((s) => s.id === id);
+      if (!scene) return { ok: false, error: 'Scene not found.', state: buildState() };
+    }
+    if (typeof displayId !== 'string' || !displayId) return { ok: false, error: 'No monitor chosen.', state: buildState() };
+    // Only code that would be added needs the warning; an identical library item was already accepted.
+    if (scene.item && scene.item.shaderCode && !findIdenticalItem(store.getState().library, scene.item)
+      && !(await confirmShaderImport(1))) return { ok: false };
+    const targets = displayId === 'all' ? describeDisplays().map((d) => d.id) : [displayId];
+    const r = planApply(store.getState(), scene, targets, () => crypto.randomUUID());
+    if (!r.ok) return { ok: false, error: r.error, state: buildState() };
+    store.setLibrary(r.library);
+    store.setAssignments(r.assignments);
+    store.setPlaylists(r.playlists);
+    store.setEffects(r.effects);
+    store.setWidgets(r.widgets);
+    lastSceneUndo = r.undo;
+    reconcile();
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
+  ipcMain.handle('scene:undo', () => {
+    if (!lastSceneUndo) return { ok: false };
+    const r = restoreUndo(store.getState(), lastSceneUndo);
+    store.setAssignments(r.assignments);
+    store.setPlaylists(r.playlists);
+    store.setEffects(r.effects);
+    store.setWidgets(r.widgets);
+    clearSceneUndo();
+    reconcile();
+    broadcastState();
+    return { ok: true, state: buildState() };
+  });
+
   ipcMain.handle('media:addImageUrl', (_e, { url, name }) => {
     const state = store.getState();
     if (url && !state.library.some((i) => i.src === url)) {
@@ -2195,6 +2262,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('assign:set', (_e, { displayId, itemId }) => {
+    clearSceneUndo();
     const state = store.getState();
     if (displayId === 'all') {
       for (const d of describeDisplays()) state.assignments[d.id] = itemId;
@@ -2261,6 +2329,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('assign:clear', (_e, displayId) => {
+    clearSceneUndo();
     const state = store.getState();
     if (displayId === 'all') {
       state.assignments = {};
@@ -2274,6 +2343,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('playlist:set', (_e, { displayId, items, intervalSec, shuffle, mode, times }) => {
+    clearSceneUndo();
     const state = store.getState();
     const targets = displayId === 'all' ? describeDisplays().map((d) => d.id) : [displayId];
     for (const id of targets) {
@@ -2291,6 +2361,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('playlist:clear', (_e, displayId) => {
+    clearSceneUndo();
     const state = store.getState();
     const targets = displayId === 'all' ? Object.keys(state.playlists) : [displayId];
     for (const id of targets) delete state.playlists[id];
@@ -2384,6 +2455,7 @@ function registerIpc() {
       const data = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
       if (!data || typeof data !== 'object' || !Array.isArray(data.library)) throw new Error('Not a valid Lumina config file.');
       store.replaceState(data);
+      clearSceneUndo();
       reconcile();
       applyAutostart(store.getState().settings.autostart);
       refreshAutoPauseMonitor();

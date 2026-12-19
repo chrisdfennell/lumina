@@ -174,5 +174,43 @@ function parseGalleryEntry(raw) {
   };
 }
 
-module.exports = { OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
+// ---- Applying a scene to displays, and undoing it ----
+const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
+const PER_DISPLAY = [['assignments', 'assignment'], ['playlists', 'playlist'], ['effects', 'effects'], ['widgets', 'widgets']];
+const copyCollections = (state) =>
+  Object.fromEntries(PER_DISPLAY.map(([k]) => [k, clone(state[k] || {})]));
+
+// state = { library, assignments, playlists, effects, widgets }; never mutated.
+function planApply(state, scene, displayIds, newId) {
+  const library = [...(state.library || [])];
+  let itemId = scene.itemId;
+  if (scene.item) {
+    const same = findIdenticalItem(library, scene.item);
+    if (same) itemId = same.id;
+    else { itemId = newId(); library.push({ id: itemId, ...clone(scene.item) }); }
+  }
+  const next = copyCollections(state);
+  const undo = { targets: {} };
+  for (const id of new Set(displayIds)) {
+    undo.targets[id] = Object.fromEntries(PER_DISPLAY.map(([k, u]) => [u, clone(next[k][id])]));
+    next.assignments[id] = itemId;
+    delete next.playlists[id];
+    next.effects[id] = normalizeEffects(scene.look);
+    if (scene.widgets) next.widgets[id] = mergeWidgetFlags(next.widgets[id], scene.widgets);
+  }
+  return { ok: true, itemId, library, ...next, undo };
+}
+
+// Returns new { assignments, playlists, effects, widgets }; a null in the undo deletes the key.
+function restoreUndo(state, undo) {
+  const out = copyCollections(state);
+  for (const [id, t] of Object.entries(undo.targets)) {
+    for (const [k, u] of PER_DISPLAY) {
+      if (t[u] == null) delete out[k][id]; else out[k][id] = clone(t[u]);
+    }
+  }
+  return out;
+}
+
+module.exports = { planApply, restoreUndo, OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
   SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, seasonsOn, inSeason, parseGalleryEntry };
