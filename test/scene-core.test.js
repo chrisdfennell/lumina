@@ -37,3 +37,24 @@ test('exportableItem output survives sanitizeItem unchanged', () => {
   assert.deepEqual(sc.sanitizeItem(sc.exportableItem(item)), sc.exportableItem(item));
   assert.equal(sc.exportableItem({ type: 'video', src: 'C:/a.mp4' }), null);
 });
+
+test('export/import round trip is a fixed point for every portable type', () => {
+  const items = [
+    { type: 'web', name: 'W', shaderPreset: 'aurora', options: { a: 1 } },
+    { type: 'web', name: 'U', url: 'https://example.com/x', options: {} },
+    { type: 'youtube', name: 'Y', videoId: 'abcDEF12345' },
+    { type: 'youtube', name: 'Y2', videoId: 'abcDEF12345', url: 'https://youtu.be/abcDEF12345' },
+    { type: 'viz', name: 'V' },
+    { type: 'online', name: 'O' },
+    { type: 'online', name: 'O2', provider: 'reddit', query: 'cats', categories: '100', intervalMin: 10 },
+    { type: 'image', name: 'I', src: 'https://example.com/a.jpg' },
+  ];
+  for (const it of items) {
+    const out = sc.exportableItem(it);
+    assert.ok(out, JSON.stringify(it));
+    assert.deepStrictEqual(sc.sanitizeItem(out), out);
+    assert.ok(!Object.values(out).includes(undefined));
+  }
+  assert.equal(sc.exportableItem(null), null);
+  assert.equal(sc.exportableItem('x'), null);
+});

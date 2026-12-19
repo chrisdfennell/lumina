@@ -54,23 +54,9 @@ function normalizeWidgets(w) {
 
 // Only portable items export: shaders, animations, custom GLSL, visualizer,
 // online sources, YouTube links, and remote images. Local files are skipped.
+// Same portable-item rules as import, so export and import are a fixed point.
 function exportableItem(item) {
-  const name = item.name;
-  if (item.type === 'web') {
-    const o = { type: 'web', name, options: item.options || {} };
-    if (item.shaderPreset) o.shaderPreset = item.shaderPreset;
-    if (item.canvasPreset) o.canvasPreset = item.canvasPreset;
-    if (item.shaderCode) o.shaderCode = item.shaderCode;
-    if (!o.shaderPreset && !o.canvasPreset) {
-      if (item.url && /^https?:\/\//i.test(item.url)) o.url = item.url; else return null;
-    }
-    return o;
-  }
-  if (item.type === 'viz') return { type: 'viz', name, vizStyle: item.vizStyle || 'bars' };
-  if (item.type === 'youtube') return { type: 'youtube', name, videoId: item.videoId, url: item.url };
-  if (item.type === 'online') return { type: 'online', name, provider: item.provider, query: item.query, categories: item.categories, intervalMin: item.intervalMin };
-  if (item.type === 'image' && /^https?:\/\//i.test(item.src || '')) return { type: 'image', name, src: item.src };
-  return null;
+  return sanitizeItem(item);
 }
 
 function sanitizeItem(raw) {
@@ -90,7 +76,9 @@ function sanitizeItem(raw) {
   if (raw.type === 'youtube') {
     const videoId = String(raw.videoId || '');
     if (!/^[\w-]{11}$/.test(videoId)) return null; // goes into URLs
-    return { type: 'youtube', name, videoId, url: raw.url ? String(raw.url) : undefined, thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` };
+    const o = { type: 'youtube', name, videoId, thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` };
+    if (raw.url) o.url = String(raw.url);
+    return o;
   }
   if (raw.type === 'online') return { type: 'online', name, provider: String(raw.provider || 'wallhaven'), query: String(raw.query || ''), categories: String(raw.categories || '111'), intervalMin: Number(raw.intervalMin) || 30 };
   if (raw.type === 'image' && raw.src && /^https?:\/\//i.test(raw.src)) return { type: 'image', name, src: String(raw.src) };
