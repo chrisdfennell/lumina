@@ -168,6 +168,18 @@ const findIdenticalItem = (library, item) => {
   return (library || []).find((l) => itemKey(l) === k);
 };
 
+// A loaded or imported config, in place: malformed scenes are dropped (buildScenesState must not throw),
+// and downloads cut off by quitting become errors, so Retry shows and apply/install restart them.
+function normalizeStoredState(s) {
+  s.scenes = Array.isArray(s.scenes) ? s.scenes.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+  for (const it of Array.isArray(s.library) ? s.library : []) {
+    if (it && it.status === 'downloading' && (it.type === 'youtube' || it.type === 'urlvideo')) {
+      it.status = 'error'; it.error = 'Download interrupted';
+    }
+  }
+  return s;
+}
+
 // Downloaded files can be shared by library items; one is deleted only when nothing uses it.
 const localPathInUse = (library, p) => (library || []).some((i) => i.localPath === p);
 
@@ -254,4 +266,4 @@ function restoreUndo(state, undo) {
 }
 
 module.exports = { planApply, sceneFromMonitor, parseLuminaFile, restoreUndo, OVERLAY_TYPES, GRADE_PRESETS, DEFAULT_EFFECTS, WIDGET_POSITIONS, normalizeEffects, normalizeWidgets, exportableItem, sanitizeItem,
-  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, localPathInUse, seasonsOn, inSeason, parseGalleryEntry, galleryEntries };
+  SCENE_CATEGORIES, SEASONS, SEASON_LABELS, WIDGET_FLAGS, sanitizeWidgetFlags, sanitizeScene, sceneFile, mergeWidgetFlags, itemKey, findIdenticalItem, localPathInUse, normalizeStoredState, seasonsOn, inSeason, parseGalleryEntry, galleryEntries };

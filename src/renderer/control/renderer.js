@@ -273,17 +273,18 @@ async function deleteUserScene(view) {
 }
 
 let scenesKey = '';
-let scenesExpanded = false; // session only: "Show all scenes" when the library isn't empty
+// Decided once per session at the first render: unfolded for a new user (empty library), folded otherwise,
+// so a first Apply (which adds a library item) doesn't fold the shelf under the user's focus.
+let scenesExpanded = null;
 function renderScenes() {
   const sc = state.scenes;
   const wrap = $('#scenes');
   $('#scene-undo').hidden = !(sc && sc.undo);
   if (!sc) { wrap.innerHTML = ''; scenesKey = ''; return; }
   // Rebuild only when the shelf itself changed, so strip scroll and keyboard focus survive state pushes.
-  // First launch (empty library) shows every row; otherwise vibe rows wait behind a toggle.
-  const collapsible = state.library.length > 0;
-  const showAll = !collapsible || scenesExpanded;
-  const key = JSON.stringify([sc.builtin, sc.user, sc.inSeason, sc.categories, sc.seasons, collapsible, showAll]);
+  if (scenesExpanded === null) scenesExpanded = state.library.length === 0;
+  const showAll = scenesExpanded;
+  const key = JSON.stringify([sc.builtin, sc.user, sc.inSeason, sc.categories, sc.seasons, showAll]);
   if (key === scenesKey) return;
   scenesKey = key;
   wrap.innerHTML = '';
@@ -306,16 +307,14 @@ function renderScenes() {
     row.append(head, strip);
     wrap.appendChild(row);
   }
-  if (collapsible) {
-    const toggle = el('button', 'scene-toggle', showAll ? 'Show fewer scenes' : 'Show all scenes');
-    toggle.setAttribute('aria-expanded', String(showAll));
-    toggle.onclick = () => {
-      scenesExpanded = !scenesExpanded;
-      renderScenes();
-      $('#scenes .scene-toggle').focus({ preventScroll: true });
-    };
-    wrap.appendChild(toggle);
-  }
+  const toggle = el('button', 'scene-toggle', showAll ? 'Show fewer scenes' : 'Show all scenes');
+  toggle.setAttribute('aria-expanded', String(showAll));
+  toggle.onclick = () => {
+    scenesExpanded = !scenesExpanded;
+    renderScenes();
+    $('#scenes .scene-toggle').focus({ preventScroll: true });
+  };
+  wrap.appendChild(toggle);
 }
 
 async function undoLastScene() {
@@ -1535,8 +1534,10 @@ function galleryCard(entry) {
   if (src) {
     const img = el('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
     prev.appendChild(img);
-  } else {
-    prev.appendChild(el('span', 'ph', entry.item.shaderCode || entry.item.shaderPreset ? '✨' : entry.item.canvasPreset ? '🎆' : '🌐'));
+  } else { // no still: a flat panel tinted from the name, like a user scene's card
+    prev.classList.add('tint');
+    prev.style.setProperty('--hue', nameHue(entry.name));
+    prev.appendChild(el('span', 'tint-name', entry.name)).setAttribute('aria-hidden', 'true');
   }
   card.appendChild(prev);
   const info = el('div', 'gallery-info');

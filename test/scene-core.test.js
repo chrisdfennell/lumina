@@ -58,3 +58,21 @@ test('export/import round trip is a fixed point for every portable type', () => 
   assert.equal(sc.exportableItem(null), null);
   assert.equal(sc.exportableItem('x'), null);
 });
+
+test('normalizeStoredState drops malformed scenes and turns cut-off downloads into retryable errors', () => {
+  const { normalizeStoredState } = require('../src/main/scene');
+  const s = normalizeStoredState({
+    scenes: [{ id: 'a', name: 'ok' }, null, 'x', [1], 7],
+    library: [
+      { id: 'y', type: 'youtube', videoId: 'dh6jq_5givg', status: 'downloading', progress: 40 },
+      { id: 'u', type: 'urlvideo', url: 'https://e.x/v', status: 'downloading' },
+      { id: 'r', type: 'youtube', videoId: 'Privy17nTks', status: 'ready', localPath: 'C:/v/p.mp4' },
+      { id: 'w', type: 'web', status: 'downloading' },
+    ],
+  });
+  assert.deepEqual(s.scenes, [{ id: 'a', name: 'ok' }]);
+  assert.deepEqual(s.library.map((i) => [i.id, i.status, i.error]),
+    [['y', 'error', 'Download interrupted'], ['u', 'error', 'Download interrupted'], ['r', 'ready', undefined], ['w', 'downloading', undefined]]);
+  assert.deepEqual(normalizeStoredState({ scenes: { a: 1 } }).scenes, []);
+  assert.deepEqual(normalizeStoredState({}).scenes, []);
+});

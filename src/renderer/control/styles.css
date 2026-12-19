@@ -103,8 +103,9 @@ html, body {
 .scene-card .info .name { font-size: 13px; font-weight: 600; }
 .scene-card .info .meta { color: var(--text-faint); font-size: 11.5px; margin-top: 2px; }
 /* A user scene without a still: a flat panel tinted from its name. */
-.scene-card .thumb.tint { background: hsl(var(--hue) 28% 21%); place-items: end start; padding: 12px; }
-.scene-card .tint-name {
+.scene-card .thumb.tint, .gallery-preview.tint { background: hsl(var(--hue) 28% 21%); place-items: end start; padding: 12px; }
+.gallery-preview.tint { align-items: flex-end; justify-content: flex-start; }
+.scene-card .tint-name, .gallery-preview .tint-name {
   font-size: 17px; font-weight: 600; line-height: 1.2; color: hsl(var(--hue) 45% 86%);
   overflow-wrap: anywhere;
 }
@@ -602,7 +603,6 @@ input[type="range"].range:active::-webkit-slider-thumb { transform: scale(1.05);
 .gallery-card:hover { border-color: var(--border-strong); }
 .gallery-preview { height: 120px; background: #000; display: flex; align-items: center; justify-content: center; }
 .gallery-preview img { width: 100%; height: 100%; object-fit: cover; }
-.gallery-preview .ph { font-size: 34px; opacity: 0.8; }
 .gallery-info { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; }
 .gallery-info .name { font-size: 13px; font-weight: 600; }
 .gallery-author { font-size: 11.5px; color: var(--text-faint); }

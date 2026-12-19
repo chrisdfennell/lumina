@@ -321,7 +321,7 @@
           const b = g.createRadialGradient(x, y, 0, x, y, r); b.addColorStop(0, c + '14'); b.addColorStop(0.7, c + '0c'); b.addColorStop(1, c + '00');
           g.fillStyle = b; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
         }
-        // One glow sprite and one bulb sprite per palette colour.
+        // One glow sprite and one bulb sprite per palette color.
         const bs = this.bs = 21 * S * Math.max(0.7, Math.min(1.15, 24 / this.count));
         this.glow = pal.map((c) => { const [cv2, gg] = mk(128, 128), gr = gg.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, c); gr.addColorStop(0.12, c + 'b0'); gr.addColorStop(0.35, c + '38'); gr.addColorStop(1, c + '00'); gg.fillStyle = gr; gg.fillRect(0, 0, 128, 128); return cv2; });
         this.body = pal.map((c) => {
@@ -416,7 +416,7 @@
         [this.lit, g] = mk(W, H);
         g.beginPath(); for (let i = 0; i < N; i++) hex(g, xs[i], ys[i], r);
         g.shadowColor = `hsl(${hue},100%,60%)`; g.shadowBlur = 6 * S; g.strokeStyle = `hsla(${hue},100%,70%,0.4)`; g.lineWidth = 1.4 * S; g.stroke();
-        // One glowing cell sprite per pulse colour.
+        // One glowing cell sprite per pulse color.
         const hues = [hue, hue + 35, hue - 30], pad = r * 0.6;
         this.sw = hw + 2 * pad; this.sh = 2 * r + 2 * pad;
         this.ring = hues.map((h) => `hsl(${h},100%,68%)`);

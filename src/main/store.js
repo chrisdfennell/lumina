@@ -4,6 +4,7 @@
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { normalizeStoredState } = require('./scene');
 
 const FILE = path.join(app.getPath('userData'), 'lumina-config.json');
 
@@ -42,6 +43,7 @@ function load() {
     const raw = fs.readFileSync(FILE, 'utf8');
     cache = { ...DEFAULTS, ...JSON.parse(raw) };
     cache.settings = { ...DEFAULTS.settings, ...(cache.settings || {}) };
+    normalizeStoredState(cache);
   } catch {
     cache = JSON.parse(JSON.stringify(DEFAULTS));
   }
@@ -100,6 +102,7 @@ function setScenes(scenes) {
 function replaceState(next) {
   cache = { ...JSON.parse(JSON.stringify(DEFAULTS)), ...next };
   cache.settings = { ...DEFAULTS.settings, ...(cache.settings || {}) };
+  normalizeStoredState(cache);
   save();
   return cache;
 }

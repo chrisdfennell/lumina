@@ -61,7 +61,7 @@ vibes (Cozy · Gaming & tech · Nature · Space · Holiday & winter).
 - **In season** — scenes tagged for the current date (Halloween, winter, spring…) get their own row
 - **Apply** — with one monitor it applies straight away; with several you pick a monitor or **All monitors**. In span mode it applies to the span
 - **Undo** — from the toast or **Undo last scene**
-- **Save your own** — **Save this monitor's look…** stores what a monitor shows now; scenes land in a **Yours** row, with **Rename · Export… · Delete** under the card's More menu. Once your library has any items, the vibe rows fold behind **Show all scenes**
+- **Save your own** — **Save this monitor's look…** stores what a monitor shows now; scenes land in a **Yours** row, with **Rename · Export… · Delete** under the card's More menu. If your library has items when Lumina starts, the vibe rows fold behind **Show all scenes**
 - **Share** — **Export…** writes a scene `.lumina` file and **Import…** adds one to **Yours** (it is not applied). Scenes that use a local file can't be exported
 
 A scene file is JSON: `{ "lumina": "scene", "version": 1, "name", "category", "season"?, "credit"?, "item", "look"?, "widgets"? }`.

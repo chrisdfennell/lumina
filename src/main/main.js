@@ -1539,6 +1539,13 @@ function startYouTubeDownload(itemId, videoId) {
       delete it.error;
       store.setLibrary(store.getState().library);
       reconcile(); // in case it's already assigned to a monitor
+      // Windows already showing it (assigned while downloading) swap the embed for the file.
+      const st = store.getState();
+      for (const [displayId, win] of wallpaperWindows) {
+        if (!win.isDestroyed() && win._itemId === itemId) {
+          sendMediaTo(win, getItem(), normalizeFit(st.fits[displayId]), normalizeEffects(st.effects[displayId]));
+        }
+      }
       broadcastState();
     })
     .catch((err) => {
@@ -2044,16 +2051,16 @@ function registerIpc() {
   });
 
   // Presets carrying custom GLSL run code on the GPU in the wallpaper window —
-  // confirm before importing any of those (once per batch).
-  const confirmShaderImport = async (count) => {
+  // confirm before importing, adding or applying any of those (once per batch).
+  const confirmShaderImport = async (count, kind = 'preset', action = 'Import') => {
     const { response } = await dialog.showMessageBox(controlWin, {
       type: 'warning',
-      buttons: ['Import', 'Cancel'],
+      buttons: [action, 'Cancel'],
       defaultId: 1,
       cancelId: 1,
-      title: 'Preset contains shader code',
-      message: `${count > 1 ? `${count} presets contain` : 'This preset contains'} custom shader code`,
-      detail: 'The code runs as GLSL on your GPU inside the wallpaper window. Only import presets from people you trust.',
+      title: 'Custom shader code',
+      message: `${count > 1 ? `${count} ${kind}s contain` : `This ${kind} contains`} custom shader code`,
+      detail: 'The code runs as GLSL on your GPU inside the wallpaper window. Only use shader code from people you trust.',
     });
     return response === 0;
   };
@@ -2107,7 +2114,7 @@ function registerIpc() {
   ipcMain.handle('gallery:install', async (_e, rawItem) => {
     const data = sanitizeItem(rawItem);
     if (!data) return { ok: false, error: 'Invalid gallery entry.' };
-    if (data.shaderCode && !(await confirmShaderImport(1))) return { ok: false };
+    if (data.shaderCode && !(await confirmShaderImport(1, 'gallery entry', 'Add'))) return { ok: false };
     const state = store.getState();
     // One library item per video: copies would share (and on removal delete) one downloaded file.
     const same = data.type === 'youtube' && findIdenticalItem(state.library, data);
@@ -2136,7 +2143,7 @@ function registerIpc() {
     }
     // Only code that would be added needs the warning; an identical library item was already accepted.
     if (scene.item && scene.item.shaderCode && !findIdenticalItem(store.getState().library, scene.item)
-      && !(await confirmShaderImport(1))) return { ok: false };
+      && !(await confirmShaderImport(1, 'scene', 'Apply'))) return { ok: false };
     const targets = displayId === 'all' ? describeDisplays().map((d) => d.id) : [displayId];
     const r = planApply(store.getState(), scene, targets, () => crypto.randomUUID());
     if (!r.ok) return { ok: false, error: r.error, state: buildState() };
