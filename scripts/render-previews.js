@@ -2,7 +2,7 @@
 //   npm run previews                              -> assets/scenes/<id>.webp for every built-in scene
 //   node scripts/render-previews.js --gallery <dir>  -> <dir>/previews/<slug>.webp for each index.json entry
 //                                                     without a preview, and sets that entry's preview URL
-// Exit code 1 if any capture came out blank.
+// Exit code 1 if any capture came out blank, crashed or timed out.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,6 +18,7 @@ if (!process.versions.electron) {
   // has exited, because Chromium keeps files in it open until then.
   env.LUMINA_PREVIEWS_USERDATA = fs.mkdtempSync(path.join(os.tmpdir(), `lumina-previews-${process.pid}-`));
   spawn(require('electron'), [__filename, ...process.argv.slice(2)], { stdio: 'inherit', env })
+    .on('error', (err) => { console.error(err.message); rmProfile(env.LUMINA_PREVIEWS_USERDATA); process.exit(1); })
     .on('close', (code) => { rmProfile(env.LUMINA_PREVIEWS_USERDATA); process.exit(code ?? 1); });
 } else {
   run();
@@ -27,7 +28,7 @@ function run() {
   const { pathToFileURL } = require('url');
   const { app, BrowserWindow } = require('electron');
   const { BUILTIN_SCENES } = require('../src/main/scenes');
-  const { normalizeEffects, normalizeWidgets, parseGalleryEntry } = require('../src/main/scene');
+  const { normalizeEffects, parseGalleryEntry } = require('../src/main/scene');
 
   const ROOT = path.join(__dirname, '..');
   const PRELOAD = path.join(ROOT, 'src', 'preload', 'wallpaper-preload.js');
@@ -57,24 +58,12 @@ function run() {
     return p;
   }
 
-  async function capture(item, look, widgets) {
-    const win = new BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true,
-      webPreferences: { preload: PRELOAD, backgroundThrottling: false, offscreen: true } });
-    try {
-      await win.loadFile(PAGE);
-      win.webContents.send('wallpaper:play', payloadFor(item, look));
-      win.webContents.send('wallpaper:widgets', normalizeWidgets(widgets));
-      await sleep(item.type === 'youtube' ? 10000 : 4000);
-      return (await win.webContents.capturePage()).toDataURL();
-    } finally {
-      win.destroy();
-    }
-  }
+  // One hung or crashed scene must not stall the run.
+  const SCENE_TIMEOUT_MS = 30000;
 
   // nativeImage has no WebP encoder; Chromium's canvas does.
-  let helper;
-  function encode(png, quality) {
-    return helper.webContents.executeJavaScript(`(async () => {
+  function encode(enc, png, quality) {
+    return enc.webContents.executeJavaScript(`(async () => {
       const img = new Image(); img.src = ${JSON.stringify(png)}; await img.decode();
       const c = document.createElement('canvas'); c.width = 480; c.height = 270;
       const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, 480, 270);
@@ -89,17 +78,56 @@ function run() {
     })()`);
   }
 
-  // Renders one scene to `file`; returns false if the capture was blank.
-  async function still(label, scene, file) {
-    const png = await capture(scene.item, scene.look, scene.widgets);
-    const { webp, sd } = await encode(png, 0.82);
+  // One encoder window, made again after any failure in case that was what broke.
+  let helper = null;
+  async function encoder() {
+    if (!helper) {
+      helper = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
+      await helper.loadURL('about:blank');
+    }
+    return helper;
+  }
+
+  // Widgets are left off on purpose: a frozen clock or "CPU 0%" in a thumbnail looks broken.
+  async function render(win, enc, label, scene, file) {
+    await win.loadFile(PAGE);
+    win.webContents.send('wallpaper:play', payloadFor(scene.item, scene.look));
+    await sleep(scene.item.type === 'youtube' ? 10000 : 4000);
+    const png = (await win.webContents.capturePage()).toDataURL();
+    const { webp, sd } = await encode(enc, png, 0.82);
     if (sd < 4) { console.log(`BLANK ${label} (luminance sd ${sd.toFixed(1)})`); return false; }
     let buf = Buffer.from(webp.split(',')[1], 'base64');
-    if (buf.length > MAX_BYTES) buf = Buffer.from((await encode(png, 0.7)).webp.split(',')[1], 'base64');
+    if (buf.length > MAX_BYTES) buf = Buffer.from((await encode(enc, png, 0.7)).webp.split(',')[1], 'base64');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, buf);
     console.log(`wrote ${path.relative(process.cwd(), file).replace(/\\/g, '/')} (${(buf.length / 1024).toFixed(1)} KB)`);
     return true;
+  }
+
+  // Renders one scene to `file`; false if it was blank, crashed or timed out.
+  async function still(label, scene, file) {
+    const win = new BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true,
+      webPreferences: { preload: PRELOAD, backgroundThrottling: false, offscreen: true } });
+    let timer, onGone;
+    const watchdog = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`timed out after ${SCENE_TIMEOUT_MS / 1000} s`)), SCENE_TIMEOUT_MS);
+      onGone = (_e, d) => reject(new Error(`renderer gone (${d.reason})`));
+      win.webContents.on('render-process-gone', onGone);
+    });
+    try {
+      const enc = await Promise.race([encoder(), watchdog]);
+      enc.webContents.on('render-process-gone', onGone);
+      return await Promise.race([render(win, enc, label, scene, file), watchdog]);
+    } catch (err) {
+      console.log(`FAIL ${label} (${err.message})`);
+      if (helper && !helper.isDestroyed()) helper.destroy();
+      helper = null;
+      return false;
+    } finally {
+      clearTimeout(timer);
+      if (helper && !helper.isDestroyed()) helper.webContents.off('render-process-gone', onGone);
+      win.destroy();
+    }
   }
 
   async function builtins() {
@@ -111,24 +139,37 @@ function run() {
   async function gallery(dir) {
     const indexFile = path.join(dir, 'index.json');
     const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+    const entries = Array.isArray(index.entries) ? index.entries : [];
+    // Slugs already taken by existing preview URLs, so a new still never overwrites another entry's.
+    const used = new Set(entries.map((e) => (/\/previews\/([^/]+)\.webp$/.exec((e && e.preview) || '') || [])[1]).filter(Boolean));
+    const unique = (base) => { let s = base, i = 2; while (used.has(s)) s = `${base}-${i++}`; used.add(s); return s; };
     let ok = true;
-    for (const raw of index.entries || []) {
-      if (raw && raw.preview) continue;
-      const e = parseGalleryEntry(raw);
-      if (!e) { console.log(`skip ${raw && raw.name} (not a valid entry)`); continue; }
-      const name = `${slug(e.name)}.webp`;
-      if (await still(e.name, e, path.join(dir, 'previews', name))) raw.preview = GALLERY_RAW + name;
-      else ok = false;
+    try {
+      for (const raw of entries) {
+        try {
+          if (raw && raw.preview) continue;
+          const e = parseGalleryEntry(raw);
+          if (!e) { console.log(`skip ${JSON.stringify(raw).slice(0, 60)} (not a valid entry)`); continue; }
+          const name = `${unique(slug(e.name))}.webp`;
+          if (await still(e.name, e, path.join(dir, 'previews', name))) raw.preview = GALLERY_RAW + name;
+          else ok = false;
+        } catch (err) {
+          console.log(`FAIL ${raw && raw.name} (${err.message})`);
+          ok = false;
+        }
+      }
+    } finally {
+      fs.writeFileSync(indexFile, JSON.stringify(index, null, 2) + '\n');
     }
-    fs.writeFileSync(indexFile, JSON.stringify(index, null, 2) + '\n');
     return ok;
   }
+
+  // Windows come and go per scene; without this Electron quits (exit 0) the moment none are open.
+  app.on('window-all-closed', () => {});
 
   app.whenReady().then(async () => {
     let code = 1;
     try {
-      helper = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
-      await helper.loadURL('about:blank');
       const g = process.argv.indexOf('--gallery');
       const ok = g >= 0 ? await gallery(path.resolve(process.argv[g + 1] || '.')) : await builtins();
       code = ok ? 0 : 1;
