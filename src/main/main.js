@@ -1658,6 +1658,7 @@ function cycleWallpapers() {
     state.assignments[d.id] = ready[(idx + 1) % ready.length].id;
   }
   store.setAssignments(state.assignments);
+  clearSceneUndo();
   reconcile();
   broadcastState();
 }
@@ -2365,6 +2366,7 @@ function registerIpc() {
       state.effects[id] = normalizeEffects({ ...(state.effects[id] || {}), ...effects });
     }
     store.setEffects(state.effects);
+    clearSceneUndo(); // a later edit must not be overwritten by Undo
     // Live-update the affected wallpaper windows without reloading media.
     for (const id of targets) {
       const win = wallpaperWindows.get(id);
@@ -2384,6 +2386,7 @@ function registerIpc() {
       state.widgets[id] = normalizeWidgets({ ...(state.widgets[id] || {}), ...widgets });
     }
     store.setWidgets(state.widgets);
+    clearSceneUndo();
     for (const id of targets) {
       const win = wallpaperWindows.get(id);
       if (win && !win.isDestroyed()) {
