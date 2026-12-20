@@ -1867,11 +1867,13 @@ function registerIpc() {
       synthwave: 'Synthwave', vortex: 'Vortex', sunset: 'Sunset', clouds: 'Clouds', mesh: 'Gradient',
       ocean: 'Ocean Dusk', lavalamp: 'Lava Lamp', ink: 'Ink',
       topo: 'Topo Map', crt: 'Terminal', pines: 'Northern Pines',
+      dunes: 'Dunes', deepsea: 'Deep Sea', pixelsky: 'Pixel Sky', snowglobe: 'Snow Globe', cityrain: 'City Rain',
     },
     canvas: {
       constellation: 'Constellation', flowfield: 'Flow Field', bokeh: 'Bokeh',
       dvd: 'Bouncing Logo', gameoflife: 'Game of Life', fireworks: 'Fireworks', rainglass: 'Rain on Glass',
       fireplace: 'Fireplace', stringlights: 'String Lights', hexgrid: 'Hex Grid', circuit: 'Circuit',
+      vinyl: 'Vinyl', blueprint: 'Blueprint', campfire: 'Campfire',
     },
   };
   ipcMain.handle('media:addBuiltin', (_e, { kind, preset, options }) => {
