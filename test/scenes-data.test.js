@@ -14,11 +14,12 @@ test('ids are unique slugs and every vibe has at least four scenes', () => {
   for (const cat of Object.keys(sc.SCENE_CATEGORIES)) {
     assert.ok(BUILTIN_SCENES.filter((s) => s.category === cat).length >= 4, cat);
   }
-  assert.ok(BUILTIN_SCENES.length >= 20);
+  assert.ok(BUILTIN_SCENES.length >= 30);
 });
 
-test('every season has at least one built-in scene', () => {
+test('every season has at least one built-in scene, and every scene comes from the shelf data', () => {
   for (const season of sc.SEASONS) assert.ok(BUILTIN_SCENES.some((s) => s.season === season), season);
+  for (const s of BUILTIN_SCENES) assert.ok(s.category, `${s.id} has a category`);
 });
 
 test('every built-in scene has a small still', () => {

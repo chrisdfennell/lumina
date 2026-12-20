@@ -49,6 +49,19 @@ const ROWS = [
     { overlay: 'leaves', overlayIntensity: 45, grade: 'warm' }],
   ['halloween-embers', 'Halloween embers', 'cozy', 'halloween', S('ink', 'Ink', { hue: 28 }),
     { overlay: 'embers', overlayIntensity: 50, grade: 'vibrant', vignette: 45 }],
+  // Second shelf: one scene per new effect, each clearly different at thumbnail size.
+  ['city-rain-window', 'Rain on the window', 'cozy', null, S('cityrain', 'City Rain', {}), { vignette: 30, brightness: 120 },
+    { clock: true }],
+  ['desert-dusk', 'Desert dusk', 'nature', null, S('dunes', 'Dunes', {}), { vignette: 20 }],
+  ['moonlit-dunes', 'Moonlit dunes', 'nature', null, S('dunes', 'Dunes', { time: 'night' }), { vignette: 30 }],
+  ['jellyfish-drift', 'Jellyfish drift', 'nature', null, S('deepsea', 'Deep Sea', {}), { audioReactive: 40, vignette: 25 }],
+  ['snow-globe', 'Snow globe', 'holiday', 'holiday', S('snowglobe', 'Snow Globe', {}), { grade: 'warm', vignette: 30 }],
+  ['winter-campfire', 'Winter campfire', 'holiday', 'winter', C('campfire', 'Campfire', {}),
+    { overlay: 'snow', overlayIntensity: 45, vignette: 30 }],
+  ['late-night-vinyl', 'Late-night vinyl', 'cozy', null, C('vinyl', 'Vinyl', {}),
+    { grade: 'vintage', grain: 18, vignette: 35 }, { nowplaying: true }],
+  ['pixel-night', 'Pixel night', 'tech', null, S('pixelsky', 'Pixel Sky', {}), { vignette: 20 }, { clock: true }],
+  ['blueprint', 'Blueprint', 'tech', null, C('blueprint', 'Blueprint', {}), { vignette: 20 }],
 ];
 
 const BUILTIN_SCENES = ROWS.map(([id, name, category, season, item, look, widgets]) => {
