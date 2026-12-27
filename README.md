@@ -9,15 +9,15 @@ and auto-rotating online sources** — *behind your desktop icons*, independentl
 
 <br/>
 
-![Platform](https://img.shields.io/badge/Windows%2011-0078D6?style=for-the-badge&logo=windows11&logoColor=white)
-![Electron](https://img.shields.io/badge/Electron%2031-47848F?style=for-the-badge&logo=electron&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![License MIT](https://img.shields.io/badge/License-MIT-3FB950?style=for-the-badge)
+[![Downloads, newest release, stars and license](https://chrisdfennell.github.io/img/badges/repo/lumina.svg)](https://github.com/chrisdfennell/lumina/releases)
 
-![Multi-monitor](https://img.shields.io/badge/🖥️_Multi--monitor-7C4DFF?style=for-the-badge)
-![No API keys](https://img.shields.io/badge/🔑_No_API_keys-23D5AB?style=for-the-badge)
-![Audio reactive](https://img.shields.io/badge/🎵_Audio_reactive-FF5E62?style=for-the-badge)
-![GPU friendly](https://img.shields.io/badge/⚡_Auto--pause-FFB020?style=for-the-badge)
+![Platform](https://chrisdfennell.github.io/img/badges/made/windows-11.svg)
+![Electron](https://chrisdfennell.github.io/img/badges/made/electron-31.svg)
+
+![Multi-monitor](https://chrisdfennell.github.io/img/badges/made/multi-monitor.svg)
+![No API keys](https://chrisdfennell.github.io/img/badges/made/no-api-keys.svg)
+![Audio reactive](https://chrisdfennell.github.io/img/badges/made/audio-reactive.svg)
+![GPU friendly](https://chrisdfennell.github.io/img/badges/made/auto-pause.svg)
 
 </div>
 
